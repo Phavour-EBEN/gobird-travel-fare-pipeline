@@ -1,12 +1,14 @@
 # Data findings — GoBird Travel
 
-**Status:** draft in progress. F-01 to F-03 are written up. Severities may change once the other findings are ranked against them.
+**Status:** draft in progress. F-01 to F-05 are written up. Severities may change once the other findings are ranked against them.
 
 ## Summary
 
 The two files overlap: 160 bookings appear in both under different IDs, with different totals. Simply adding the files together would overstate bookings by 4.13% in the 13 days they share. Each pair is counted once in combined figures, and each supplier's own total stays visible.
 
 Both files mix day-month and month-day dates. Other evidence in the files settles all but 889 travel dates (1.4%). Those bookings are left out of the season figures rather than guessed, and still count everywhere else.
+
+In A, 150 fares are in dollars and 95 are negative. Ignoring both would lower A's average fare by 0.57%. They are left out of the averages until GoBird confirms an exchange rate and what a negative fare means, and still count as bookings.
 
 Some bookings also appear on more than one row of the same file: 220 extra rows from consolidator A and 130 from FlyAsia. Counting them would overstate route counts and shift average fares, by up to 2.57% for one airline in FlyAsia's figures. Each booking ID is therefore counted once, and every other row is set aside with a reason.
 
@@ -27,6 +29,12 @@ For the season figures only, each supplier's bookings also need a settled travel
 |---|---|---|---|
 | A: with a settled travel date | 60,343 | −803 | F-03: 764 with two readings, 39 unreadable |
 | B: with a settled travel date | 2,445 | −86 | F-03: 86 with two readings |
+
+For average fares only, A's bookings also need a positive fare in taka:
+
+| Stage | Rows | Delta | Reason |
+|---|---|---|---|
+| A: with a positive taka fare | 60,901 | −245 | F-04: 150 in dollars. F-05: 95 negative |
 
 ## Findings, ranked by risk
 
@@ -120,6 +128,44 @@ For the season figures only, each supplier's bookings also need a settled travel
   - Settling A's booking dates relies on its IDs rising with time. That held for every clear date, but it is not a promise from the consolidator.
   - 846 of the 850 undecided bookings are one-way, so the season figures slightly under-represent one-way trips.
 
+### F-05: Negative fares — Severity: Medium
+
+- **What it is:** 95 bookings in A have a negative base fare and total. Their taxes and fees are positive. B has none.
+
+- **How I detected it:** I checked the sign of every amount, then compared these bookings with normal ones. The queries are in `analysis/f04_f05_dollar_and_negative_fares.sql`.
+
+  | Evidence | Result |
+  |---|---|
+  | Total equals minus the full price (base + taxes + fees) | 95 of 95 |
+  | Typical size, ignoring the sign, against the usual price for the route and cabin | 95% |
+  | A positive booking exists with the same airline, route and base fare | 0 of 95 |
+
+  If these were refunds of separate bookings, some of the originals should be in the file. None were found, so they may be cancellations recorded on the booking itself, or sign mistakes. The file does not say which.
+
+- **Scale:** 0.16% of A's bookings, across all 12 airlines.
+
+- **Effect on the client's number:** keeping them lowers A's average fare from 54,409 to 54,228 (−0.33%). Qatar Airways moves most, by −0.61%.
+
+- **What I did about it:** I set a working rule. Negative fares are left out of the averages, flagged, and still counted as bookings on their route. The rule has been tested in the analysis query and is not yet built into the pipeline.
+
+- **Residual risk:** if they are cancellations, Rafiq may want them removed from the route counts too. If they are sign mistakes, they belong in the averages as positive fares, which would raise A's average by only 0.02%.
+
+### F-04: Fares in dollars among taka fares — Severity: Medium
+
+- **What it is:** 150 bookings in A are priced in dollars, written `USD` (63), `US$` (49) or `usd` (38). All of B is in taka.
+
+- **How I detected it:** I listed every value in the currency column, then compared the amounts. Dollar totals run from 29.58 to 3,011.69, while the smallest positive taka total is 2,336.38.
+
+  To check that the label is right, I divided the usual taka price for the same route and cabin by each dollar total. The middle value is about 122 taka per dollar, which is a believable exchange rate. It is only a rough estimate, because fares vary widely: half the values fall between 94 and 154.
+
+- **Scale:** 0.25% of A's bookings, across all 12 airlines.
+
+- **Effect on the client's number:** reading dollars as taka lowers A's average fare from 54,409 to 54,276 (−0.24%). Emirates moves most, by −0.39%. Together with the negative fares in F-05, the average falls to 54,097 (−0.57%).
+
+- **What I did about it:** I set a working rule. Dollar fares are left out of the averages until GoBird supplies an official exchange rate, and still counted as bookings on their route. I did not convert them at the estimated rate, because that would present an estimate as a fact. The rule has been tested in the analysis query and is not yet built into the pipeline.
+
+- **Residual risk:** 150 real fares are missing from the averages for now. The effect is small: converting them at any rate from 110 to 130 would raise A's average by 0.05% or less.
+
 ### F-01: The same booking ID appears on more than one row — Severity: Medium
 
 - **What it is:** 220 booking IDs in A and 130 in B appear exactly twice in their file. Most pairs are identical. In the rest, the two rows describe the same booking but differ in some details.
@@ -172,3 +218,5 @@ _To be completed as the other findings are written up._
 - Whether the 160 matching bookings are one sale reported by both consolidators.
 - Which consolidator's total GoBird actually paid for those bookings.
 - The travel dates of the 850 bookings that still have two readings.
+- Which exchange rate GoBird uses, and whether it applies on the booking date or the payment date.
+- Whether a negative fare is a refund, a cancellation or a mistake.
