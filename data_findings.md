@@ -1,10 +1,12 @@
 # Data findings — GoBird Travel
 
-**Status:** draft in progress. Only F-01 is written up, so its severity may change once the other findings are ranked against it.
+**Status:** draft in progress. F-01 and F-02 are written up. Severities may change once the other findings are ranked against them.
 
 ## Summary
 
-Some bookings appear on more than one row of the same file: 220 extra rows from consolidator A and 130 from FlyAsia. Counting them would overstate route counts and shift average fares, by up to 2.57% for one airline in FlyAsia's figures. Each booking ID is therefore counted once, and every other row is set aside with a reason.
+The two files overlap: 160 bookings appear in both under different IDs, with different totals. Simply adding the files together would overstate bookings by 4.13% in the 13 days they share. Each pair is counted once in combined figures, and each supplier's own total stays visible.
+
+Some bookings also appear on more than one row of the same file: 220 extra rows from consolidator A and 130 from FlyAsia. Counting them would overstate route counts and shift average fares, by up to 2.57% for one airline in FlyAsia's figures. Each booking ID is therefore counted once, and every other row is set aside with a reason.
 
 ## Reconciliation
 
@@ -14,8 +16,53 @@ Some bookings appear on more than one row of the same file: 220 extra rows from 
 | A: one row per booking ID | 61,146 | −220 | F-01: 218 exact copies, 2 less complete versions |
 | B: received | 2,661 | | Rows in `fares_consolidator_b.csv`, excluding the header |
 | B: one row per booking ID | 2,531 | −130 | F-01: 103 exact copies, 23 less complete, 3 conflicting, 1 complementary |
+| A and B together | 63,677 | | 61,146 + 2,531 |
+| Combined, each pair counted once | 63,517 | −160 | F-02: bookings present in both files. B's row is kept and linked, but not counted again |
 
 ## Findings, ranked by risk
+
+### F-02: The same bookings appear in both files under different IDs — Severity: High
+
+- **What it is:** 160 bookings in FlyAsia's file match a booking in A. The booking IDs differ, but the trip is the same. The two suppliers never agree on the total fare.
+
+- **How I detected it:** booking IDs cannot link the two files, so I matched on the details of the trip, after giving both files the same airport codes and date and number formats. The queries are in `analysis/f02_bookings_in_both_files.sql`.
+
+  | Evidence | Result |
+  |---|---|
+  | Airline, route, booking date, travel dates, passengers and base fare all agree | 159 of 160 |
+  | The remaining pair (FA-92389) | B's destination is missing; everything else agrees |
+  | Each booking belongs to only one pair | Yes |
+  | Bookings where everything agrees except the base fare | 0 |
+  | Pairs whose cabin class contradicts | 0 (B's cabin is blank in 78) |
+  | Position in B | One unbroken block, FA-92372 to FA-92531, the last 160 IDs in the file |
+
+  Base fares were allowed to differ by up to 2 taka, because B rounds some amounts. Matching to the last decimal found only 121 pairs.
+
+- **Scale:** 6.3% of B's bookings. All of them fall in the 13 days covered by both files, 24 August to 5 September 2026.
+
+- **Effect on the client's number:** counting each pair twice adds 160 bookings that did not happen.
+
+  | Figure, both suppliers | Pair counted twice | Pair counted once | Error |
+  |---|---|---|---|
+  | Bookings, whole files | 63,677 | 63,517 | 0.25% |
+  | Bookings, shared 13 days | 4,036 | 3,876 | 4.13% |
+  | Average fare, whole files | 54,732.81 | 54,743.10 | −0.02% |
+  | Average fare, shared 13 days | 57,748.76 | 58,045.27 | −0.51% |
+  | Biman average, shared 13 days (largest change) | 56,102 | 56,806 | −1.24% |
+
+  In the shared 13 days, counting twice puts Dhaka to Dubai (556) ahead of Dhaka to Riyadh (554). Counted once, they tie at 542.
+
+  The whole-file error looks small only because A covers 14 months and B covers 13 days. If the overlap continues, the error in new figures will be closer to the 13-day one.
+
+  The suppliers also disagree on price. The base fares match, but taxes and fees do not. Across the 150 pairs where both give a total, none agree: B's is typically 1.8% lower, ranging from 13.1% lower to 9.9% higher.
+
+- **What I did about it:** I set a working rule. Both rows are kept and linked as a pair. Routes and combined averages count the pair once, using A's total because A's rows are more complete. Each supplier's own average keeps its own total, so the disagreement stays visible. The rule has been tested in the analysis query and is not yet built into the pipeline.
+
+- **Residual risk:**
+  - The evidence that these are the same sales is strong, but neither supplier has confirmed it.
+  - Using A's total is an assumption. If GoBird actually paid FlyAsia's price, the combined averages need B's total instead.
+  - Rafiq's definition, one row in a file, would count these bookings twice.
+  - Matching on trip details could wrongly join two customers with identical trips and fares. No sign of this was found, but the chance rises with volume.
 
 ### F-01: The same booking ID appears on more than one row — Severity: Medium
 
@@ -66,3 +113,5 @@ _To be completed as the other findings are written up._
 
 - Whether Rafiq agrees that a repeated booking ID counts as one booking.
 - Why the consolidators send repeated rows, and which version they consider final.
+- Whether the 160 matching bookings are one sale reported by both consolidators.
+- Which consolidator's total GoBird actually paid for those bookings.
