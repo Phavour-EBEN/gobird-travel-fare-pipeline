@@ -1,10 +1,12 @@
 # Data findings — GoBird Travel
 
-**Status:** draft in progress. F-01 and F-02 are written up. Severities may change once the other findings are ranked against them.
+**Status:** draft in progress. F-01 to F-03 are written up. Severities may change once the other findings are ranked against them.
 
 ## Summary
 
 The two files overlap: 160 bookings appear in both under different IDs, with different totals. Simply adding the files together would overstate bookings by 4.13% in the 13 days they share. Each pair is counted once in combined figures, and each supplier's own total stays visible.
+
+Both files mix day-month and month-day dates. Other evidence in the files settles all but 889 travel dates (1.4%). Those bookings are left out of the season figures rather than guessed, and still count everywhere else.
 
 Some bookings also appear on more than one row of the same file: 220 extra rows from consolidator A and 130 from FlyAsia. Counting them would overstate route counts and shift average fares, by up to 2.57% for one airline in FlyAsia's figures. Each booking ID is therefore counted once, and every other row is set aside with a reason.
 
@@ -18,6 +20,13 @@ Some bookings also appear on more than one row of the same file: 220 extra rows 
 | B: one row per booking ID | 2,531 | −130 | F-01: 103 exact copies, 23 less complete, 3 conflicting, 1 complementary |
 | A and B together | 63,677 | | 61,146 + 2,531 |
 | Combined, each pair counted once | 63,517 | −160 | F-02: bookings present in both files. B's row is kept and linked, but not counted again |
+
+For the season figures only, each supplier's bookings also need a settled travel date:
+
+| Stage | Rows | Delta | Reason |
+|---|---|---|---|
+| A: with a settled travel date | 60,343 | −803 | F-03: 764 with two readings, 39 unreadable |
+| B: with a settled travel date | 2,445 | −86 | F-03: 86 with two readings |
 
 ## Findings, ranked by risk
 
@@ -63,6 +72,53 @@ Some bookings also appear on more than one row of the same file: 220 extra rows 
   - Using A's total is an assumption. If GoBird actually paid FlyAsia's price, the combined averages need B's total instead.
   - Rafiq's definition, one row in a file, would count these bookings twice.
   - Matching on trip details could wrongly join two customers with identical trips and fares. No sign of this was found, but the chance rises with volume.
+
+### F-03: Dates that can be read two ways — Severity: High
+
+- **What it is:** both files mix day-month and month-day dates in the same columns, with nothing to say which is which. `05/06/2026` could be 5 June or 6 May. Both are real dates, so a wrong reading causes no error. A few travel dates in A cannot be read at all, such as `31/02/2026`.
+
+- **How I detected it:** some dates have only one possible reading, such as `15-10-2026` (day first) and `11-28-2026` (month first). Counting these showed that both styles occur in A's dates with `/` and in B's dates with `-`. A's dates with `.` and B's with `/` were day first in every clear case. The queries are in `analysis/f03_two_reading_dates.sql`.
+
+- **Scale:** 7,673 travel dates in A and 868 in B have two readings. I settled most of them from other evidence in the file, applying each clue only where the ones before it had not given an answer.
+
+  | How the travel date was settled | A | B |
+  |---|---|---|
+  | Only one reading is possible | 53,434 | 1,663 |
+  | Its separator is only ever used day first | 231 | 155 |
+  | Travel is 1 to 120 days after booking | 5,596 | 503 |
+  | The trip lasts 3 to 30 days | 1,082 | 124 |
+  | **Not settled: still two readings** | **764** | **86** |
+  | **Not settled: unreadable** | **39** | **0** |
+  | Total | 61,146 | 2,531 |
+
+  Every booking date could be settled. A's booking IDs rise with booking date, so a date must fit between its neighbours. In B, only one reading falls within the 13 days the file covers.
+
+- **Effect on the client's number:** this affects how fares move with the seasons. Reading every date one way gives these errors among the settled travel dates:
+
+  | Every date read as | A: wrong month or day | A: travel before booking | B: wrong month or day | B: travel before booking |
+  |---|---|---|---|---|
+  | Day first | 2,285 | 1,034 | 64 | 45 |
+  | Month first | 4,624 | 2,023 | 718 | 562 |
+
+  Quiet months are distorted most, because misplaced bookings make up a larger share of them. For A:
+
+  | Travel month | By evidence | All day first | All month first |
+  |---|---|---|---|
+  | December 2025, average fare | 74,441 | 74,823 | 75,482 |
+  | December 2025, bookings | 4,171 | 4,087 | 3,989 |
+  | December 2026, average fare | 48,709 | 48,484 | 50,422 |
+  | December 2026, bookings | 547 | 682 | 836 |
+
+  Reading one way also puts 329 (day first) or 616 (month first) of A's bookings before July 2025, when the file starts. Average fare by airline and the route counts do not use the travel date, so they are not affected.
+
+- **What I did about it:** I set a rule that uses the clues above and never guesses. The 889 bookings without a settled travel date are left out of the season figures only, and their number is shown beside those figures. They still count towards airline averages and routes. The rule has been tested in the analysis query and is not yet built into the pipeline.
+
+  To test the last two clues, I took 14,832 dates with only one reading, added the swapped version, and let the clues choose. They chose correctly 13,289 times, never chose wrongly, and gave no answer for 1,543.
+
+- **Residual risk:**
+  - The limits of 120 days and 30 days come from these files, not from either consolidator. Every clear travel date is within 120 days of booking. Trip length also held, except for 38 bookings in A whose return is before departure, which is a separate problem. New data could break either limit, so exceptions need to be flagged.
+  - Settling A's booking dates relies on its IDs rising with time. That held for every clear date, but it is not a promise from the consolidator.
+  - 846 of the 850 undecided bookings are one-way, so the season figures slightly under-represent one-way trips.
 
 ### F-01: The same booking ID appears on more than one row — Severity: Medium
 
@@ -115,3 +171,4 @@ _To be completed as the other findings are written up._
 - Why the consolidators send repeated rows, and which version they consider final.
 - Whether the 160 matching bookings are one sale reported by both consolidators.
 - Which consolidator's total GoBird actually paid for those bookings.
+- The travel dates of the 850 bookings that still have two readings.
