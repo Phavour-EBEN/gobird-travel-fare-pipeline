@@ -1,6 +1,6 @@
 # Data findings — GoBird Travel
 
-**Status:** draft in progress. F-01 to F-08 are written up. Severities may change once the other findings are ranked against them.
+**Status:** draft in progress. F-01 to F-09 are written up. Severities may change once the other findings are ranked against them.
 
 ## Summary
 
@@ -12,7 +12,7 @@ The files write the same airlines and cities in many ways, such as `Dhaka`, `Dac
 
 In A, 150 fares are in dollars and 95 are negative. Ignoring both would lower A's average fare by 0.57%. They are left out of the averages until GoBird confirms an exchange rate and what a negative fare means, and still count as bookings.
 
-Also in A, 340 printed totals do not match their parts. The parts are used instead, which raises A's average fare by 0.09%.
+Also in A, 340 printed totals do not match their parts. The parts are used instead, which raises A's average fare by 0.09%. Another 55 bookings share an impossible return date, 1 June 2025, which looks like a system default. None of the requested figures uses it.
 
 B leaves many values blank, including 163 totals and 57 destinations. Nearly all the totals can be worked out from their parts. Reading them as zero instead would lower B's average fare by 6.53%. Destinations that cannot be proved are shown as "Unknown".
 
@@ -130,7 +130,7 @@ For average fares only, A's bookings also need a positive fare in taka:
   To test the last two clues, I took 14,832 dates with only one reading, added the swapped version, and let the clues choose. They chose correctly 13,289 times, never chose wrongly, and gave no answer for 1,543.
 
 - **Residual risk:**
-  - The limits of 120 days and 30 days come from these files, not from either consolidator. Every clear travel date is within 120 days of booking. Trip length also held, except for 38 bookings in A whose return is before departure, which is a separate problem. New data could break either limit, so exceptions need to be flagged.
+  - The limits of 120 days and 30 days come from these files, not from either consolidator. Every clear travel date is within 120 days of booking. Trip length also held, except for 55 bookings in A whose return date looks like a system default (F-09). New data could break either limit, so exceptions need to be flagged.
   - Settling A's booking dates relies on its IDs rising with time. That held for every clear date, but it is not a promise from the consolidator.
   - 846 of the 850 undecided bookings are one-way, so the season figures slightly under-represent one-way trips.
 
@@ -308,6 +308,34 @@ For average fares only, A's bookings also need a positive fare in taka:
   - The multiples look like price adjustments of −25%, −10%, +15% and +30%. If GoBird really charges these, the printed total may be what the customer paid, and the rule should change.
   - Two of these bookings are also in B (GB459740 and GB459813), but B's taxes and fees differ from A's, so they cannot confirm which figure is right.
 
+### F-09: Return dates that look like a system default — Severity: Low
+
+- **What it is:** 55 bookings in A have a return date before their departure. All 55 returns are the same day, 1 June 2025, written in four ways. They do not look like reversed trips: the consolidator's system probably fills in this date when none is given.
+
+- **How I detected it:** I looked for trips where no reading of the dates gives a stay of 3 to 30 days, then listed them. The queries are in `analysis/f09_default_return_date.sql`.
+
+  | Evidence | Result |
+  |---|---|
+  | Bookings in A that return on 1 June 2025 | 55, and none has a possible stay |
+  | Bookings with any other return date and an impossible stay | 0 in A, 0 in B |
+  | Earliest clear departure in A | 3 July 2025 |
+  | Next earliest clear return in A | 9 July 2025 |
+  | Spread | All 12 airlines and all 4 sales channels |
+  | Base fare against the usual one for the route and cabin | 97% |
+
+- **Scale:** 0.15% of A's bookings that have a return date. B has none.
+
+- **Effect on the client's number:** none, if the bookings are kept. The three requested figures do not use the return date. Deleting the bookings would remove 55 sales and move A's average fare from 54,409 to 54,416 (0.01%).
+
+  A later figure on trip length would be wrong: these trips would last −290 days on average, pulling A's average stay from 16.5 days to 15.9.
+
+- **What I did about it:** I set a rule. The date is treated as unknown and flagged, and the booking, fare and route are kept. It is not treated as one-way, which is what a blank return date means. The rule has been tested in the analysis query and is not yet built into the pipeline. See `decisions/ADR-009-treat-default-return-date-as-unknown.md`.
+
+- **Residual risk:**
+  - The consolidator has not confirmed that this is a default date.
+  - Travel dates are settled for 52 of the 55. The other 3 have two readings and are already among the unsettled dates in F-03.
+  - A different default date could appear later. The pipeline needs to flag any return before departure.
+
 ## Looked wrong, is not wrong
 
 | Apparent problem | Why it looks wrong | Why it is actually fine |
@@ -327,4 +355,5 @@ _To be completed as the other findings are written up._
 - Whether a negative fare is a refund, a cancellation or a mistake.
 - Whether GoBird uses price adjustments of −25%, −10%, +15% or +30%.
 - The destinations of 56 bookings in B, and the price of FA-92159.
+- Whether 1 June 2025 is a default return date in consolidator A's system.
 - Whether Rafiq wants the two directions of a route counted separately or together.
