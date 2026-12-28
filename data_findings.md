@@ -1,6 +1,6 @@
 # Data findings — GoBird Travel
 
-**Status:** draft in progress. F-01 to F-06 are written up. Severities may change once the other findings are ranked against them.
+**Status:** draft in progress. F-01 to F-07 are written up. Severities may change once the other findings are ranked against them.
 
 ## Summary
 
@@ -11,6 +11,8 @@ Both files mix day-month and month-day dates. Other evidence in the files settle
 In A, 150 fares are in dollars and 95 are negative. Ignoring both would lower A's average fare by 0.57%. They are left out of the averages until GoBird confirms an exchange rate and what a negative fare means, and still count as bookings.
 
 Also in A, 340 printed totals do not match their parts. The parts are used instead, which raises A's average fare by 0.09%.
+
+B leaves many values blank, including 163 totals and 57 destinations. Nearly all the totals can be worked out from their parts. Reading them as zero instead would lower B's average fare by 6.53%. Destinations that cannot be proved are shown as "Unknown".
 
 Some bookings also appear on more than one row of the same file: 220 extra rows from consolidator A and 130 from FlyAsia. Counting them would overstate route counts and shift average fares, by up to 2.57% for one airline in FlyAsia's figures. Each booking ID is therefore counted once, and every other row is set aside with a reason.
 
@@ -206,6 +208,42 @@ For average fares only, A's bookings also need a positive fare in taka:
   - "Later line" does not necessarily mean "newer". This needs revisiting once dated or hourly files arrive.
   - B's share of repeats is about 14 times A's. The cause is unknown, so the rate should be monitored.
 
+### F-07: Missing and unusable values — Severity: Medium
+
+- **What it is:** B leaves many values blank or fills them with placeholders such as `TBA`, `BDT --`, `XXX`, `N/A` or a zero fare. Some can be worked out from other values in the files.
+
+  | Gap in B (2,531 bookings) | Missing | Can be filled | How |
+  |---|---|---|---|
+  | Total | 163 | 162 | Base + taxes + fees |
+  | Base fare | 41 | 40 | Total − taxes − fees |
+  | Destination | 57 | 1 | Matching booking in A (F-02) |
+  | Cabin class | 1,266 | 78 | Matching booking in A (F-02) |
+  | Passengers | 14 | 0 | |
+
+  A has fewer gaps: 259 blank cabin classes, 49 blank or zero passenger counts, and 39 unreadable travel dates (covered in F-03). Its airlines and routes are complete.
+
+- **How I detected it:** I listed the values and formats in every column, then counted the ones that could not be used. The queries are in `analysis/f07_missing_values.sql`.
+
+- **Scale:** 6.4% of B's totals, 2.3% of its destinations and 50% of its cabin classes.
+
+- **Effect on the client's number:** it depends on how blanks are handled. For B's average fare:
+
+  | Blank totals | Average fare, B | Error | Largest error for one airline |
+  |---|---|---|---|
+  | Worked out from the parts | 63,135 | | |
+  | Skipped | 63,073 | −0.10% | −1.43% (Qatar Airways) |
+  | Read as zero | 59,011 | −6.53% | −8.91% (Qatar Airways) |
+
+  The bookings with an unknown destination cannot be counted on any route. Cabin class and passengers do not affect the three requested figures.
+
+- **What I did about it:** I set a rule that fills a value only when the files prove it, and flags every filled value. The other 56 unknown destinations are shown as "Unknown" beside the routes and still count in airline averages. FA-92159 has neither a base fare nor a total, so it is left out of averages and still counts on its route. The rule has been tested in the analysis query and is not yet built into the pipeline. See `decisions/ADR-007-fill-only-what-the-files-prove.md`.
+
+  The filled base fares are believable: taxes are 10.1% to 21.8% of them, against 10% to 22% where the base fare is printed.
+
+- **Residual risk:**
+  - Route counts for B are up to 56 bookings too low, and the files do not say on which routes.
+  - Cabin class cannot be judged from price, because the ranges overlap. Any future figure by cabin would cover only about half of B.
+
 ### F-06: Totals that do not match their parts — Severity: Low
 
 - **What it is:** in 340 of A's bookings, base fare + taxes + fees does not equal the printed total. In all 340, the total is exactly the base fare multiplied by one of four numbers, so the taxes and fees appear never to have been added.
@@ -253,3 +291,4 @@ _To be completed as the other findings are written up._
 - Which exchange rate GoBird uses, and whether it applies on the booking date or the payment date.
 - Whether a negative fare is a refund, a cancellation or a mistake.
 - Whether GoBird uses price adjustments of −25%, −10%, +15% or +30%.
+- The destinations of 56 bookings in B, and the price of FA-92159.
