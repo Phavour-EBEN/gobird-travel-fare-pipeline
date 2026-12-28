@@ -1,6 +1,6 @@
 # Data findings — GoBird Travel
 
-**Status:** draft in progress. F-01 to F-05 are written up. Severities may change once the other findings are ranked against them.
+**Status:** draft in progress. F-01 to F-06 are written up. Severities may change once the other findings are ranked against them.
 
 ## Summary
 
@@ -9,6 +9,8 @@ The two files overlap: 160 bookings appear in both under different IDs, with dif
 Both files mix day-month and month-day dates. Other evidence in the files settles all but 889 travel dates (1.4%). Those bookings are left out of the season figures rather than guessed, and still count everywhere else.
 
 In A, 150 fares are in dollars and 95 are negative. Ignoring both would lower A's average fare by 0.57%. They are left out of the averages until GoBird confirms an exchange rate and what a negative fare means, and still count as bookings.
+
+Also in A, 340 printed totals do not match their parts. The parts are used instead, which raises A's average fare by 0.09%.
 
 Some bookings also appear on more than one row of the same file: 220 extra rows from consolidator A and 130 from FlyAsia. Counting them would overstate route counts and shift average fares, by up to 2.57% for one airline in FlyAsia's figures. Each booking ID is therefore counted once, and every other row is set aside with a reason.
 
@@ -204,10 +206,40 @@ For average fares only, A's bookings also need a positive fare in taka:
   - "Later line" does not necessarily mean "newer". This needs revisiting once dated or hourly files arrive.
   - B's share of repeats is about 14 times A's. The cause is unknown, so the rate should be monitored.
 
+### F-06: Totals that do not match their parts — Severity: Low
+
+- **What it is:** in 340 of A's bookings, base fare + taxes + fees does not equal the printed total. In all 340, the total is exactly the base fare multiplied by one of four numbers, so the taxes and fees appear never to have been added.
+
+  | Total equals base × | Bookings | Total against the sum of the parts |
+  |---|---|---|
+  | 0.75 | 90 | 38.9% too low |
+  | 0.90 | 78 | 26.2% too low |
+  | 1.15 | 92 | 5.4% too low |
+  | 1.30 | 80 | 7.0% too high |
+
+- **How I detected it:** I added up the parts of every booking and compared the result with the total. I then tested whether the total or the parts were at fault. The queries are in `analysis/f06_totals_that_do_not_add_up.sql`.
+
+  | Evidence that the total is at fault | Result |
+  |---|---|
+  | Bookings that do add up, with a base above 10,000, whose total fits one of the four multiples | 0 of 42,080 |
+  | Taxes as a share of the base fare | 10% to 22%, the same as in all other bookings |
+  | Total is lower than the base fare alone | 168 of 340 |
+
+- **Scale:** 0.56% of A's bookings, across all 12 airlines.
+
+- **Effect on the client's number:** using the printed totals gives A an average fare of 54,409. Using the parts gives 54,457, so the printed totals are 0.09% too low. SriLankan Airlines moves most, by −0.19%. The errors partly cancel in an average, but a single booking can be more than 40% too low.
+
+- **What I did about it:** I set a working rule. For these bookings, the fare is base + taxes + fees. The printed total is kept and the booking is flagged. Unlike the dollar and negative fares, nothing has to be assumed from outside the file. The rule has been tested in the analysis query and is not yet built into the pipeline. The averages quoted in the other findings use printed totals.
+
+- **Residual risk:**
+  - The multiples look like price adjustments of −25%, −10%, +15% and +30%. If GoBird really charges these, the printed total may be what the customer paid, and the rule should change.
+  - Two of these bookings are also in B (GB459740 and GB459813), but B's taxes and fees differ from A's, so they cannot confirm which figure is right.
+
 ## Looked wrong, is not wrong
 
 | Apparent problem | Why it looks wrong | Why it is actually fine |
 |---|---|---|
+| B's totals do not exactly equal their parts in 1,312 of the 2,328 bookings that can be checked | The amounts do not add up | The largest difference is 1.06 taka. B writes some amounts in whole taka, so this is rounding |
 
 _To be completed as the other findings are written up._
 
@@ -220,3 +252,4 @@ _To be completed as the other findings are written up._
 - The travel dates of the 850 bookings that still have two readings.
 - Which exchange rate GoBird uses, and whether it applies on the booking date or the payment date.
 - Whether a negative fare is a refund, a cancellation or a mistake.
+- Whether GoBird uses price adjustments of −25%, −10%, +15% or +30%.
