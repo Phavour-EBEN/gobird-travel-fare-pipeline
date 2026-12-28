@@ -1,12 +1,14 @@
 # Data findings — GoBird Travel
 
-**Status:** draft in progress. F-01 to F-07 are written up. Severities may change once the other findings are ranked against them.
+**Status:** draft in progress. F-01 to F-08 are written up. Severities may change once the other findings are ranked against them.
 
 ## Summary
 
 The two files overlap: 160 bookings appear in both under different IDs, with different totals. Simply adding the files together would overstate bookings by 4.13% in the 13 days they share. Each pair is counted once in combined figures, and each supplier's own total stays visible.
 
 Both files mix day-month and month-day dates. Other evidence in the files settles all but 889 travel dates (1.4%). Those bookings are left out of the season figures rather than guessed, and still count everywhere else.
+
+The files write the same airlines and cities in many ways, such as `Dhaka`, `Dacca` and `DAC`. Unless every name is matched, the wrong route comes first: Dhaka to Doha instead of Dhaka to Riyadh. Riyadh leads by only 20 bookings, so the two should be reported as almost level.
 
 In A, 150 fares are in dollars and 95 are negative. Ignoring both would lower A's average fare by 0.57%. They are left out of the averages until GoBird confirms an exchange rate and what a negative fare means, and still count as bookings.
 
@@ -131,6 +133,39 @@ For average fares only, A's bookings also need a positive fare in taka:
   - The limits of 120 days and 30 days come from these files, not from either consolidator. Every clear travel date is within 120 days of booking. Trip length also held, except for 38 bookings in A whose return is before departure, which is a separate problem. New data could break either limit, so exceptions need to be flagged.
   - Settling A's booking dates relies on its IDs rising with time. That held for every clear date, but it is not a promise from the consolidator.
   - 846 of the 850 undecided bookings are one-way, so the season figures slightly under-represent one-way trips.
+
+### F-08: The same airline or city is written in many ways — Severity: High
+
+- **What it is:** both files name the same 12 airlines and 38 routes, but under 51 airline names and 534 route labels. There are three kinds of difference:
+
+  | Kind | Examples |
+  |---|---|
+  | Typing | `Dhaka`, `DHAKA` and ` Dhaka`; `Cox's Bazar` and `Coxs Bazar` |
+  | Two names for one city | `Dacca` and `Dhaka`; `Chittagong` and `Chattogram`; `Riyad` and `Riyadh`; `KL` and `Kuala Lumpur` |
+  | Names in A, airport codes in B | `Dhaka` and `DAC` |
+
+- **How I detected it:** I listed every distinct airline and city in both files, then grouped the ones that mean the same thing. The queries are in `analysis/f08_airline_and_city_names.sql`.
+
+- **Scale:** in A, 12 airline codes are written in 48 ways, and 17 cities appear under 26 names even after the typing is tidied.
+
+- **Effect on the client's number:** it changes the most popular route. Bookings from Dhaka, both suppliers, each booking counted once:
+
+  | Dhaka to | Typing tidied only | Every name matched |
+  |---|---|---|
+  | Riyadh | 3,106 (4th) | 5,993 (1st) |
+  | Doha | 4,673 (1st) | 5,973 (2nd) |
+  | Dubai | 4,537 (2nd) | 5,844 (3rd) |
+  | Abu Dhabi | 4,513 (3rd) | 5,790 (4th) |
+  | Jeddah | 2,996 (5th) | 5,735 (5th) |
+
+  With the names left exactly as printed, the largest label is `Dhaka > Doha` with only 961 bookings, and the average fare table would list each airline several times.
+
+- **What I did about it:** I set a rule. Airlines are grouped by their cleaned code, and cities are matched to airport codes through a fixed lookup table. A name that is not in the table is flagged, never guessed. The table matches every city in A and every real airport code in B. The rule has been tested in the analysis query and is not yet built into the pipeline. See `decisions/ADR-008-match-names-with-a-lookup-table.md`.
+
+- **Residual risk:**
+  - Riyadh leads Doha by only 20 bookings, and 51 bookings from Dhaka have no known destination (F-07). The first two routes should be reported as almost level.
+  - A new spelling will not match until someone adds it to the table.
+  - Each direction is counted as its own route, so Dhaka to Sylhet and Sylhet to Dhaka are separate. Rafiq has not confirmed this.
 
 ### F-05: Negative fares — Severity: Medium
 
@@ -292,3 +327,4 @@ _To be completed as the other findings are written up._
 - Whether a negative fare is a refund, a cancellation or a mistake.
 - Whether GoBird uses price adjustments of −25%, −10%, +15% or +30%.
 - The destinations of 56 bookings in B, and the price of FA-92159.
+- Whether Rafiq wants the two directions of a route counted separately or together.
