@@ -13,7 +13,7 @@ This decides which route comes first. Tidying the typing alone puts Dhaka to Doh
 ## Decision
 
 - **Airlines** are grouped by airline code, with spaces removed and in capitals. Each code has one agreed display name.
-- **Cities** are matched to an airport code through a lookup table kept in the repository. Capitals, spaces and punctuation are removed before looking up a name.
+- **Cities** are matched to an airport code through a lookup table kept in the repository as a CSV file (`dbt/seeds/city_names.csv`), so anyone can add a spelling without changing SQL. Capitals, spaces and punctuation are removed before looking up a name.
 - **A name that is not in the table** is flagged and counted, and never matched by guesswork. Its bookings are shown as "Unknown" beside the routes until someone adds the name.
 - **The printed names** stay unchanged in the raw tables.
 
@@ -48,4 +48,6 @@ This decides which route comes first. Tidying the typing alone puts Dhaka to Doh
 
 - **Every name in both files:** tested. All of A's city names match. The only values in B that do not match are blank, `N/A` and `XXX`.
 - **An airline code and name that disagree:** tested. No name in A appears under more than one code.
-- **Not yet covered:** a new spelling, a new airline or a city with two airports. The pipeline still needs the check that flags unknown names.
+- **A new spelling:** tested by leaving `Dacca` out of the list. All 7,337 rows that use it were kept and flagged, and the check named the spelling, the supplier and the number of rows.
+- **One spelling listed under two airports:** tested. The check reports it, and the build is set to stop there, because those bookings would be counted twice.
+- **Not yet covered:** a city with two airports.

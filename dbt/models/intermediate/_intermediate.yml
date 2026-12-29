@@ -1,0 +1,21 @@
+version: 2
+
+models:
+  - name: int_fares_combined
+    description: >
+      Every row from both suppliers in one shape, with airlines and cities matched
+      to one agreed name. One row for every row received. The other columns are
+      described in the staging models.
+    columns:
+      - name: airline_name
+        description: The airline name shown in reports. Empty when the code is not in our list.
+      - name: origin_code
+        description: Airport where the trip starts. Empty when missing or not recognised.
+      - name: destination_code
+        description: Airport where the trip goes. Empty when missing or not recognised.
+      - name: has_unknown_airline
+        description: True when the airline code is not in the airlines list.
+        data_tests: [not_null]
+      - name: has_unknown_city
+        description: True when a city was written but is not in the city_names or airports list.
+        data_tests: [not_null]

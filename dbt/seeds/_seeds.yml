@@ -1,0 +1,40 @@
+version: 2
+
+seeds:
+  - name: airports
+    description: Every airport GoBird sells, with the one city name shown in reports.
+    columns:
+      - name: airport_code
+        description: Three-letter airport code. Consolidator B writes these directly.
+        data_tests: [unique, not_null]
+      - name: city
+        description: The city name shown in reports.
+        data_tests: [unique, not_null]
+
+  - name: airlines
+    description: Every airline GoBird sells, with the one name shown in reports.
+    columns:
+      - name: airline_code
+        description: Two-letter airline code.
+        data_tests: [unique, not_null]
+      - name: airline_name
+        description: The airline name shown in reports.
+        data_tests: [unique, not_null]
+
+  - name: city_names
+    description: >
+      Every way a supplier has written a city, and the airport it means. To teach
+      the pipeline a new spelling, add a line here. Capitals, spaces and
+      punctuation do not matter, so DHAKA and dhaka need only one line.
+    columns:
+      - name: written_as
+        description: The city name as a supplier writes it.
+        data_tests: [unique, not_null]
+      - name: airport_code
+        description: The airport it means.
+        data_tests:
+          - not_null
+          - relationships:
+              arguments:
+                to: ref('airports')
+                field: airport_code

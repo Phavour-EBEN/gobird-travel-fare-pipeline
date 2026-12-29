@@ -11,3 +11,10 @@ models:
     staging:
       +schema: staging
       +materialized: view  # always up to date with raw, and stores no second copy
+    intermediate:
+      +schema: intermediate
+      +materialized: table  # read by several later steps, so work it out only once
+
+seeds:
+  gobird:
+    +schema: reference
