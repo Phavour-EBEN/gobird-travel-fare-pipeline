@@ -37,4 +37,4 @@ We keep one row per consolidator and booking ID. We prefer the row with a known 
 
 - **Rerunning:** tested. Two runs of the analysis gave identical results.
 - **Versions that disagree:** tested. Three conflicting pairs and one complementary pair are flagged for someone to check.
-- **Not yet covered:** a correction arriving in a later file. "Later line" only compares rows within one file.
+- **Not yet covered:** a correction arriving in a later file. "Later line" only compares rows within one file. ADR-012 adds the rule for this: the newest delivery wins first, and the rule above decides within one delivery.

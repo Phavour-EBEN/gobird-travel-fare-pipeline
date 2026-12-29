@@ -37,4 +37,4 @@ We load every row unchanged into one raw table per consolidator, with every supp
 
 - **The same file loaded twice:** tested. The second load added no rows.
 - **Unreadable values:** tested. Every stored value matches the source files.
-- **Not yet covered:** the same file sent under a new name would load twice, and a corrected file sent under an old name would be ignored. The pipeline needs to record a fingerprint of each file.
+- **Not yet covered:** the same file sent under a new name would load twice, and a corrected file sent under an old name would be ignored. ADR-012 decides how to close both gaps, and replaces the file name with the delivery in the row's identity.
