@@ -1,0 +1,122 @@
+version: 2
+
+models:
+  - name: stg_fares_consolidator_a
+    description: >
+      Consolidator A's rows, translated into the columns both suppliers share.
+      One row for every row in the raw table; nothing is removed or decided here.
+    config:
+      contract:
+        enforced: true  # dbt refuses to build if a column or type differs from this list
+    columns:
+      - name: supplier
+        data_type: text
+        description: Who sent the row.
+      - name: booking_id
+        data_type: text
+        description: The supplier's own booking ID. The same ID can appear on more than one row.
+        data_tests:
+          - not_null
+      - name: booking_dates
+        data_type: date[]
+        description: >
+          Every date the booking date could mean. Two dates when it could be
+          day-month or month-day, no dates ({}) when it cannot be read, and empty
+          when nothing was written.
+      - name: travel_dates
+        data_type: date[]
+        description: Every date the departure date could mean, written like booking_dates.
+      - name: return_dates
+        data_type: date[]
+        description: Every date the return date could mean, written like booking_dates.
+      - name: airline_code
+        data_type: text
+        description: Two-character airline code, in capitals without spaces.
+        data_tests:
+          - not_null
+      - name: origin_printed
+        data_type: text
+        description: Where the trip starts, as the supplier wrote it.
+      - name: destination_printed
+        data_type: text
+        description: Where the trip goes, as the supplier wrote it.
+      - name: cabin
+        data_type: text
+        description: Economy, Premium Economy, Business or First. Empty when not given.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [Economy, Premium Economy, Business, First]
+              config:
+                severity: warn
+      - name: passengers
+        data_type: integer
+        description: Number of passengers. Empty when missing or written as 0.
+      - name: base_fare
+        data_type: numeric
+        description: Fare before taxes and fees, in the row's currency.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: taxes
+        data_type: numeric
+        description: Taxes, in the row's currency.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: fees
+        data_type: numeric
+        description: Fees and surcharges, in the row's currency.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: printed_total
+        data_type: numeric
+        description: The total as the supplier printed it. It can be negative, or disagree with its parts.
+        data_tests:
+          - not_null:
+              config:
+                severity: warn
+      - name: currency
+        data_type: text
+        description: BDT (taka) or USD. The ways of writing US dollars are joined into one.
+        data_tests:
+          - accepted_values:
+              arguments:
+                values: [BDT, USD]
+              config:
+                severity: warn
+      - name: channel
+        data_type: text
+        description: How the booking was sold, as the supplier wrote it.
+      - name: delivery_id
+        data_type: bigint
+        description: The delivery this row came from, in raw.file_deliveries. Higher is newer.
+      - name: file_name
+        data_type: text
+        description: The file this row came from.
+      - name: line_number
+        data_type: integer
+        description: The line of that file. The header is line 1.
+      - name: loaded_at
+        data_type: timestamp with time zone
+        description: When the row was loaded.
+
+unit_tests:
+  - name: consolidator_a_other_values
+    description: Codes, counts, amounts and currencies are read as A writes them.
+    model: stg_fares_consolidator_a
+    given:
+      - input: source('raw', 'fares_consolidator_a')
+        rows:
+          - {booking_id: " GB1 ", airline_code: " e k", passengers: one, total_fare: "10284.01", currency: US$, cabin_class: ""}
+          - {booking_id: GB2, airline_code: EK, passengers: "0", total_fare: "-50.25", currency: bdt, cabin_class: First}
+          - {booking_id: GB3, airline_code: EK, passengers: "12", total_fare: "ask agent", currency: usd, cabin_class: First}
+    expect:
+      rows:
+        - {booking_id: GB1, airline_code: EK, passengers: 1, printed_total: 10284.01, currency: USD, cabin: null}
+        - {booking_id: GB2, airline_code: EK, passengers: null, printed_total: -50.25, currency: BDT, cabin: First}
+        - {booking_id: GB3, airline_code: EK, passengers: 12, printed_total: null, currency: USD, cabin: First}
