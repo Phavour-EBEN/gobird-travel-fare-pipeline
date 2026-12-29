@@ -52,12 +52,14 @@ A file's rows and its ledger entry are saved in one transaction, so either both 
 
 ## What this survives
 
-Nothing here is tested yet, because the new loader is not built. These are the cases it must pass:
+The loader is `plugins/fare_loader.py`, and its tests are in `tests/test_fare_loader.py`.
 
-- **The same file under a new name:** no rows are added, and the ledger records the skip.
-- **A corrected file under the old name:** the corrected price is used, and both versions stay in raw.
-- **The next night's file under the same name:** its bookings are added, and the earlier ones stay.
-- **A crash halfway through a load:** no rows and no "loaded" entry remain, so a retry starts clean.
-- **A rejected file:** it can be tried again after the problem is fixed. Only a successful load counts as already loaded.
+- **The same file under a new name:** tested. No rows are added, and the ledger records the skip.
+- **New contents under an old name:** tested. The new rows are added and the earlier ones stay in raw.
+- **A crash halfway through a load:** tested by killing the loader partway. No rows and no "loaded" entry remain, and a retry loads the file in full.
+- **The same file loaded twice at the same moment:** tested. One load succeeds and the other is recorded as skipped.
+- **A rejected file:** tested. It can be tried again after the problem is fixed, because only a successful load counts as already loaded.
+- **A file ten times larger:** tested once with 613,660 rows. It loaded in 15.6 seconds, against 2.7 seconds for the normal file.
+- **Not yet tested:** using the newest price when a booking is in two deliveries. That rule belongs in the dbt models, which are not built yet.
 - **Not yet covered:** a corrected file that leaves a booking out. We cannot tell a cancelled booking from one that is simply not in that file, so the old row stays.
 - **Not yet covered:** an old file released late. If it repeats a booking from a newer file, the late one would win. The pipeline should flag bookings whose price changes between deliveries.
