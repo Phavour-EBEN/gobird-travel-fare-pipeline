@@ -8,7 +8,7 @@ models:
     config:
       contract:
         enforced: true  # dbt refuses to build if a column or type differs from this list
-    columns:
+    columns: &shared_columns  # every supplier's translator must produce exactly these
       - name: supplier
         data_type: text
         description: Who sent the row.
@@ -54,11 +54,7 @@ models:
         description: Number of passengers. Empty when missing or written as 0.
       - name: base_fare
         data_type: numeric
-        description: Fare before taxes and fees, in the row's currency.
-        data_tests:
-          - not_null:
-              config:
-                severity: warn
+        description: Fare before taxes and fees, in the row's currency. Empty when not given.
       - name: taxes
         data_type: numeric
         description: Taxes, in the row's currency.
@@ -75,11 +71,7 @@ models:
                 severity: warn
       - name: printed_total
         data_type: numeric
-        description: The total as the supplier printed it. It can be negative, or disagree with its parts.
-        data_tests:
-          - not_null:
-              config:
-                severity: warn
+        description: The total as the supplier printed it. It can be empty, negative, or disagree with its parts.
       - name: currency
         data_type: text
         description: BDT (taka) or USD. The ways of writing US dollars are joined into one.
@@ -91,7 +83,7 @@ models:
                 severity: warn
       - name: channel
         data_type: text
-        description: How the booking was sold, as the supplier wrote it.
+        description: How the booking was sold, as the supplier wrote it. Consolidator B does not say.
       - name: delivery_id
         data_type: bigint
         description: The delivery this row came from, in raw.file_deliveries. Higher is newer.
@@ -105,7 +97,34 @@ models:
         data_type: timestamp with time zone
         description: When the row was loaded.
 
+  - name: stg_fares_consolidator_b
+    description: >
+      Consolidator B's (FlyAsia) rows, translated into the columns both suppliers
+      share. One row for every row in the raw table; nothing is removed or
+      decided here.
+    config:
+      contract:
+        enforced: true
+    columns: *shared_columns
+
 unit_tests:
+  - name: consolidator_b_values
+    description: Codes, counts and amounts are read as B writes them, and "not given" becomes empty.
+    model: stg_fares_consolidator_b
+    given:
+      - input: source('raw', 'fares_consolidator_b')
+        rows:
+          - {ref: FA-1, to: DXB, class_of_service: Y, pax: 1 adult, fare_amount: "BDT 4,500.25", grand_total: "6,911/-"}
+          - {ref: FA-2, to: XXX, class_of_service: W, pax: two, fare_amount: "0.00", grand_total: BDT100078}
+          - {ref: FA-3, to: N/A, class_of_service: J, pax: "0", fare_amount: TBA, grand_total: ""}
+          - {ref: FA-4, to: "", class_of_service: Q, pax: "3", fare_amount: BDT --, grand_total: "BDT 7,000.5"}
+    expect:
+      rows:
+        - {booking_id: FA-1, destination_printed: DXB, cabin: Economy, passengers: 1, base_fare: 4500.25, printed_total: 6911}
+        - {booking_id: FA-2, destination_printed: null, cabin: Premium Economy, passengers: 2, base_fare: null, printed_total: 100078}
+        - {booking_id: FA-3, destination_printed: null, cabin: Business, passengers: null, base_fare: null, printed_total: null}
+        - {booking_id: FA-4, destination_printed: null, cabin: Q, passengers: 3, base_fare: null, printed_total: 7000.5}
+
   - name: consolidator_a_other_values
     description: Codes, counts, amounts and currencies are read as A writes them.
     model: stg_fares_consolidator_a
