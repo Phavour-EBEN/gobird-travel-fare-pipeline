@@ -14,6 +14,9 @@ models:
     intermediate:
       +schema: intermediate
       +materialized: table  # read by several later steps, so work it out only once
+    marts:
+      +schema: mart
+      +materialized: table  # the figures Rafiq's team reads
 
 seeds:
   gobird:

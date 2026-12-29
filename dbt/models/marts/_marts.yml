@@ -1,0 +1,107 @@
+version: 2
+
+models:
+  - name: airline_fares_by_day
+    description: >
+      Fares for each airline on each booking day, as totals and counts. To get the
+      average for any period, add up total_fare and divide by the sum of
+      bookings_with_fare. Do not average the daily averages.
+    columns:
+      - name: booking_date
+        description: The day the bookings were made. Empty for bookings whose date could not be settled.
+      - name: airline_code
+        description: Two-character airline code.
+        data_tests: [not_null]
+      - name: airline_name
+        description: Airline name, or Unknown when the code is not in our list.
+        data_tests: [not_null]
+      - name: bookings
+        description: >
+          Bookings from both suppliers together. A booking that both sent counts
+          once, so this can be less than a_bookings + b_bookings.
+      - name: bookings_with_fare
+        description: How many of those bookings have a fare we can use. Dollar and negative fares are left out.
+      - name: total_fare
+        description: Those fares added up, in taka. A booking that both suppliers sent uses Consolidator A's fare.
+      - name: a_bookings
+        description: All of Consolidator A's bookings.
+      - name: a_bookings_with_fare
+        description: How many of Consolidator A's bookings have a fare we can use.
+      - name: a_total_fare
+        description: Consolidator A's fares added up, in taka.
+      - name: b_bookings
+        description: All of Consolidator B's (FlyAsia) bookings, including those that A also sent.
+      - name: b_bookings_with_fare
+        description: How many of Consolidator B's bookings have a fare we can use.
+      - name: b_total_fare
+        description: Consolidator B's own fares added up, in taka.
+
+  - name: average_fare_by_airline
+    description: >
+      The average fare for each airline over all the bookings received so far. It
+      shows both suppliers together, then each one on its own, so any difference
+      between them is visible.
+    columns:
+      - name: airline_code
+        description: Two-character airline code.
+        data_tests: [not_null, unique]
+      - name: airline_name
+        description: Airline name, or Unknown when the code is not in our list.
+        data_tests: [not_null]
+      - name: average_fare
+        description: >
+          Average fare in taka from both suppliers together, including taxes and
+          fees. A booking that both sent counts once, with Consolidator A's fare.
+      - name: bookings
+        description: Bookings from both suppliers together, with or without a usable fare.
+      - name: bookings_with_fare
+        description: How many bookings average_fare is based on.
+      - name: a_average_fare
+        description: Average fare in taka from Consolidator A's bookings only.
+      - name: a_bookings_with_fare
+        description: How many bookings a_average_fare is based on.
+      - name: b_average_fare
+        description: >
+          Average fare in taka from Consolidator B's (FlyAsia) bookings only. It is
+          not a like-for-like comparison with A, because the two suppliers can sell
+          different routes and cabins.
+      - name: b_bookings_with_fare
+        description: How many bookings b_average_fare is based on.
+      - name: first_booking_date
+        description: The earliest booking day included.
+      - name: last_booking_date
+        description: The latest booking day included.
+
+unit_tests:
+  - name: a_pair_counts_once_in_the_daily_fares
+    description: A booking that both suppliers sent counts once together, and once for each supplier.
+    model: airline_fares_by_day
+    given:
+      - input: ref('int_bookings_clean')
+        rows:
+          - {supplier: consolidator_a, booking_date: "2026-08-24", airline_code: BS, airline_name: US-Bangla, fare: 1000, is_counted_in_combined: true}
+          - {supplier: consolidator_b, booking_date: "2026-08-24", airline_code: BS, airline_name: US-Bangla, fare: 1300, is_counted_in_combined: false}
+          - {supplier: consolidator_b, booking_date: "2026-08-24", airline_code: BS, airline_name: US-Bangla, fare: 2000, is_counted_in_combined: true}
+          - {supplier: consolidator_a, booking_date: "2026-08-24", airline_code: BS, airline_name: US-Bangla, fare: null, is_counted_in_combined: true}
+          - {supplier: consolidator_a, booking_date: "2026-08-25", airline_code: ZZ, airline_name: null, fare: 500, is_counted_in_combined: true}
+    expect:
+      rows:
+        - {booking_date: "2026-08-24", airline_code: BS, airline_name: US-Bangla, bookings: 3, bookings_with_fare: 2, total_fare: 3000, a_bookings: 2, a_bookings_with_fare: 1, a_total_fare: 1000, b_bookings: 2, b_bookings_with_fare: 2, b_total_fare: 3300}
+        - {booking_date: "2026-08-25", airline_code: ZZ, airline_name: Unknown, bookings: 1, bookings_with_fare: 1, total_fare: 500, a_bookings: 1, a_bookings_with_fare: 1, a_total_fare: 500, b_bookings: 0, b_bookings_with_fare: 0, b_total_fare: 0}
+
+  - name: the_average_is_not_an_average_of_averages
+    description: One fare of 100,000 and nine of 50,000 average 55,000, not 75,000.
+    model: average_fare_by_airline
+    given:
+      - input: ref('airline_fares_by_day')
+        rows:
+          - {booking_date: "2026-08-24", airline_code: BS, airline_name: US-Bangla, bookings: 1, bookings_with_fare: 1, total_fare: 100000, a_total_fare: 100000, a_bookings_with_fare: 1, b_total_fare: 0, b_bookings_with_fare: 0}
+          - {booking_date: "2026-08-25", airline_code: BS, airline_name: US-Bangla, bookings: 10, bookings_with_fare: 9, total_fare: 450000, a_total_fare: 450000, a_bookings_with_fare: 9, b_total_fare: 0, b_bookings_with_fare: 0}
+    expect:
+      format: sql
+      rows: |
+        select 'BS'::text as airline_code, 'US-Bangla'::text as airline_name,
+               55000.00::numeric as average_fare, 11::bigint as bookings, 10::bigint as bookings_with_fare,
+               55000.00::numeric as a_average_fare, 10::bigint as a_bookings_with_fare,
+               null::numeric as b_average_fare, 0::bigint as b_bookings_with_fare,
+               '2026-08-24'::date as first_booking_date, '2026-08-25'::date as last_booking_date
