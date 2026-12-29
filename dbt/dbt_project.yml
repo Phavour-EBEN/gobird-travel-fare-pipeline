@@ -1,0 +1,13 @@
+name: gobird
+version: "1.0.0"
+config-version: 2
+profile: gobird  # which connection in profiles.yml to use
+
+flags:
+  send_anonymous_usage_stats: false
+
+models:
+  gobird:
+    staging:
+      +schema: staging
+      +materialized: view  # always up to date with raw, and stores no second copy

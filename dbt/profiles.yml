@@ -1,0 +1,14 @@
+# How dbt reaches the warehouse. Every value comes from .env through the
+# container's environment, so this file holds no secrets and can be committed.
+gobird:
+  target: warehouse
+  outputs:
+    warehouse:
+      type: postgres
+      host: "{{ env_var('GOBIRD_DB_HOST') }}"
+      port: "{{ env_var('GOBIRD_DB_PORT') | int }}"
+      dbname: "{{ env_var('GOBIRD_DB_NAME') }}"
+      user: "{{ env_var('GOBIRD_DB_USER') }}"
+      password: "{{ env_var('GOBIRD_DB_PASSWORD') }}"
+      schema: staging  # used only by a model that does not name its own schema
+      threads: 4
