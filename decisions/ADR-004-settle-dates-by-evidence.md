@@ -37,4 +37,6 @@ We settle a date only when other evidence in the file proves it: the separator, 
 
 - **Mixed styles in one column:** tested on both files.
 - **Impossible dates:** tested. 39 travel dates in A are unreadable and are left out, not repaired.
-- **Not yet covered:** the 120-day and 30-day limits come from these files, so the pipeline must flag bookings that break them. Settling A's booking dates also relies on its IDs rising with time.
+- **Daily and hourly files:** tested by cutting B's bookings into 13 daily and 312 hourly files. Each file's own clear dates set the limits for its unclear booking dates, with a week's margin. None of the 791 unclear booking dates was settled differently from the full file, and 7 stayed undecided in the hourly files.
+- **Trips outside the 120-day and 30-day limits:** the pipeline warns about them. There are none today.
+- **Not yet covered:** settling A's booking dates relies on its IDs rising with time.
