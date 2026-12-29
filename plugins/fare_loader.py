@@ -1,4 +1,6 @@
-"""Copy one supplier file into its raw table, unchanged, and record the delivery.
+"""Copy supplier files into their raw tables, unchanged, and record each delivery.
+
+The gobird_fares DAG calls load_new_files. To load one file by hand:
 
     python /opt/airflow/plugins/fare_loader.py consolidator_a /opt/airflow/data/fares_consolidator_a.csv
 
@@ -13,6 +15,7 @@ import csv
 import hashlib
 import os
 import sys
+import time
 from collections.abc import Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -47,6 +50,7 @@ SUPPLIERS = {
 @dataclass(frozen=True)
 class Delivery:
     delivery_id: int
+    file_name: str
     status: str
     row_count: int | None = None
     reason: str | None = None
@@ -146,7 +150,7 @@ def load_file(conn: psycopg.Connection, supplier_name: str, path: Path,
             " VALUES (%s, %s, %s, %s, %s, %s) RETURNING delivery_id",
             (*delivery, status, reason),
         ).fetchone()[0]
-        return Delivery(delivery_id, status, reason=reason)
+        return Delivery(delivery_id, path.name, status, reason=reason)
 
     try:
         # The rows and their ledger entry are saved together or not at all.
@@ -173,13 +177,48 @@ def load_file(conn: psycopg.Connection, supplier_name: str, path: Path,
         return record("rejected", f"the database refused a value: {str(error).splitlines()[0]}")
 
     if claimed:
-        return Delivery(delivery_id, "loaded", row_count=count)
+        return Delivery(delivery_id, path.name, "loaded", row_count=count)
     first_id, first_name = conn.execute(
         "SELECT delivery_id, file_name FROM raw.file_deliveries"
         " WHERE supplier = %s AND fingerprint = %s AND status = 'loaded'",
         (supplier_name, contents),
     ).fetchone()
     return record("skipped", f"same contents as delivery {first_id} ({first_name})")
+
+
+def settle(paths: list[Path], quiet_seconds: float, timeout_seconds: float) -> None:
+    """Wait until no file has changed for quiet_seconds, so none is still arriving."""
+    deadline = time.monotonic() + timeout_seconds
+    before = [fingerprint(path) for path in paths]
+    while True:
+        time.sleep(quiet_seconds)
+        after = [fingerprint(path) for path in paths]
+        if after == before:
+            return
+        if time.monotonic() > deadline:
+            changing = [p.name for p, old, new in zip(paths, before, after, strict=True) if old != new]
+            raise TimeoutError(f"still arriving after {timeout_seconds:.0f} seconds: {', '.join(changing)}")
+        before = after
+
+
+def load_new_files(conn: psycopg.Connection, supplier_name: str, folder: Path,
+                   run_id: str | None = None, quiet_seconds: float = 10,
+                   timeout_seconds: float = 300) -> list[Delivery]:
+    """Load every file from this supplier that has not been dealt with, oldest first.
+
+    A file that is still in the folder after being loaded or skipped is passed
+    over without a new ledger entry. A rejected file is tried again every time.
+    """
+    done = set(conn.execute(
+        "SELECT file_name, fingerprint FROM raw.file_deliveries"
+        " WHERE supplier = %s AND status IN ('loaded', 'skipped')", (supplier_name,)))
+    new = [path for path in folder.glob(f"{SUPPLIERS[supplier_name].table}*.csv")
+           if (path.name, fingerprint(path)) not in done]
+    if not new:
+        return []
+    settle(new, quiet_seconds, timeout_seconds)
+    new.sort(key=lambda path: (path.stat().st_mtime, path.name))
+    return [load_file(conn, supplier_name, path, run_id) for path in new]
 
 
 def main() -> int:

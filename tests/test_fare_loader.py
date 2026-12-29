@@ -1,4 +1,4 @@
-"""Tests for the loader, one per case that ADR-012 says it must survive.
+"""Tests for the loader, covering the cases in ADR-012, ADR-013 and ADR-014.
 
 They create a separate database, use made-up rows, and drop it at the end, so
 the real raw tables are never touched. Run from the project folder in Git Bash:
@@ -22,7 +22,7 @@ HOME = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HOME / "plugins"))
 
 import fare_loader  # noqa: E402
-from fare_loader import SUPPLIERS, connect, load_file  # noqa: E402
+from fare_loader import SUPPLIERS, connect, load_file, load_new_files  # noqa: E402
 
 TEST_DB = "gobird_loader_test"
 HEADER = ",".join(SUPPLIERS["consolidator_b"].columns)
@@ -51,7 +51,7 @@ def tearDownModule():
         conn.execute(f"DROP DATABASE {TEST_DB} WITH (FORCE)")
 
 
-class LoaderTest(unittest.TestCase):
+class LoaderTestCase(unittest.TestCase):
     def setUp(self):
         self.conn = test_database()
         self.addCleanup(self.conn.close)
@@ -77,6 +77,8 @@ class LoaderTest(unittest.TestCase):
         return [s for (s,) in self.conn.execute(
             "SELECT status FROM raw.file_deliveries ORDER BY delivery_id")]
 
+
+class LoadFileTest(LoaderTestCase):
     def test_new_file_is_loaded_unchanged(self):
         result = self.load(self.write("mon.csv", row("FA-1", "BDT 4,500.00"), row("FA-2", ""), row("FA-2", "")))
         self.assertEqual((result.status, result.row_count), ("loaded", 3))
@@ -178,6 +180,56 @@ class LoaderTest(unittest.TestCase):
         self.assertEqual((result.status, result.row_count), ("loaded", 300_000))
         self.assertEqual(self.statuses(), ["loaded"])
         self.assertEqual(self.conn.execute("SELECT count(*) FROM raw.fares_consolidator_b").fetchone()[0], 300_000)
+
+
+class NewFilesTest(LoaderTestCase):
+    def load_new(self, quiet_seconds=0, **options):
+        results = load_new_files(self.conn, "consolidator_b", self.folder, quiet_seconds=quiet_seconds, **options)
+        return [(r.file_name, r.status) for r in results]
+
+    def test_only_new_files_are_loaded_and_looking_again_adds_nothing(self):
+        self.write("fares_consolidator_b.csv", row("FA-1"))
+        self.write("fares_consolidator_a.csv", "another supplier's file")
+        self.assertEqual(self.load_new(), [("fares_consolidator_b.csv", "loaded")])
+        self.assertEqual(self.load_new(), [])
+        self.write("fares_consolidator_b_0900.csv", row("FA-2"))
+        self.write("fares_consolidator_b_copy.csv", row("FA-1"))
+        self.assertEqual(sorted(self.load_new()), [
+            ("fares_consolidator_b_0900.csv", "loaded"), ("fares_consolidator_b_copy.csv", "skipped")])
+        self.assertEqual(self.load_new(), [])
+        self.assertEqual(sorted(self.statuses()), ["loaded", "loaded", "skipped"])
+
+    def test_oldest_file_is_loaded_first(self):
+        for name, modified in (("fares_consolidator_b_1.csv", 2_000), ("fares_consolidator_b_2.csv", 1_000)):
+            os.utime(self.write(name, row(name)), (modified, modified))
+        self.assertEqual([name for name, _ in self.load_new()],
+                         ["fares_consolidator_b_2.csv", "fares_consolidator_b_1.csv"])
+
+    def test_rejected_file_does_not_stop_the_next_one(self):
+        bad = self.write("fares_consolidator_b_1.csv", "FA-1,cut off")
+        os.utime(bad, (1_000, 1_000))
+        self.write("fares_consolidator_b_2.csv", row("FA-2"))
+        self.assertEqual([status for _, status in self.load_new()], ["rejected", "loaded"])
+        self.assertEqual(self.load_new(), [("fares_consolidator_b_1.csv", "rejected")])
+
+    def test_waits_for_a_file_that_is_still_arriving(self):
+        path = self.write("fares_consolidator_b.csv", "FA-1,01-0")  # cut off for now
+
+        def rest_arrives(_):
+            self.write(path.name, row("FA-1"), row("FA-2"))
+
+        with mock.patch.object(fare_loader.time, "sleep", side_effect=rest_arrives):
+            self.assertEqual(self.load_new(), [("fares_consolidator_b.csv", "loaded")])
+        self.assertEqual(len(self.rows()), 2)
+
+    def test_gives_up_on_a_file_that_never_stops_changing(self):
+        path = self.write("fares_consolidator_b.csv", row("FA-0"))
+        refs = iter(range(1, 1_000))
+        with mock.patch.object(fare_loader.time, "sleep",
+                               side_effect=lambda _: self.write(path.name, row(f"FA-{next(refs)}"))):
+            with self.assertRaisesRegex(TimeoutError, "still arriving"):
+                self.load_new(timeout_seconds=0)
+        self.assertEqual((self.rows(), self.statuses()), ([], []))
 
 
 if __name__ == "__main__":
