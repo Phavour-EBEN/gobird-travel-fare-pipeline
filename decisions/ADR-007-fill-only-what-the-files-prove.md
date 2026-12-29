@@ -49,4 +49,5 @@ Everything else stays unknown and is counted. Bookings with an unknown destinati
 
 - **Different ways of writing "missing":** tested with blank, `TBA`, `BDT --`, `0`, `XXX` and `N/A`.
 - **Both price fields missing:** tested. FA-92159 stays without a price instead of becoming zero.
-- **Not yet covered:** a new way of writing "missing". The pipeline must flag any value it does not recognise.
+- **A new way of writing "missing":** the pipeline warns about any passenger count, base fare, total, cabin or city it does not recognise, and any missing tax or fee.
+- **The rules in the pipeline:** tested. Every booking gets the same fare, base fare, destination and cabin class as in the diagnosis, apart from the 1 destination and 78 cabin classes now filled from A.

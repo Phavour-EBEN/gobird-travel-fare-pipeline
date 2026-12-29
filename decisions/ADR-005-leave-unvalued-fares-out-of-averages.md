@@ -42,4 +42,4 @@ We leave both groups out of the average fares, flag them, and still count them a
 ## What this survives
 
 - **Different spellings of dollar:** tested with `USD`, `US$` and `usd`.
-- **Not yet covered:** a currency other than taka or dollars. The pipeline must flag unknown currencies instead of treating them as taka.
+- **A currency other than taka or dollars:** the pipeline leaves the fare out of averages, like dollars, and warns. None has arrived yet.

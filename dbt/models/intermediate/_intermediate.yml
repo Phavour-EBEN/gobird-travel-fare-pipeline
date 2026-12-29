@@ -118,7 +118,96 @@ models:
       - name: matching_b_booking_id
         description: B's ID for the same booking. Empty when only one supplier sent it.
 
+  - name: int_bookings_clean
+    description: >
+      Every supplier booking with its gaps filled where the files prove the value
+      (ADR-007), its dates settled, and one fare to use. The final figures are
+      built from this table.
+    columns:
+      - name: is_counted_in_combined
+        description: >
+          True for bookings that count in figures for both suppliers together.
+          False only for B's half of a booking that A also sent (ADR-003).
+        data_tests: [not_null]
+      - name: matching_b_booking_id
+        description: B's ID for the same booking. Empty when only one supplier sent it.
+      - name: destination_code
+        description: Airport where the trip goes. Empty when neither supplier's row says.
+      - name: base_fare
+        description: Fare before taxes and fees, in the row's currency. Worked out from the total when it was missing.
+      - name: printed_total
+        description: The total as the supplier printed it, kept so it can be compared with fare.
+      - name: fare
+        description: The fare to use in averages, in taka. Empty when fare_source says it is left out.
+      - name: fare_source
+        description: >
+          printed_total: the supplier's own total.
+          parts_total_was_blank: base fare + taxes + fees, because no total was given (ADR-007).
+          parts_total_disagreed: base fare + taxes + fees, because the printed total was more than 2 taka away (ADR-006).
+          left_out_not_taka: not in taka, and we have no exchange rate (ADR-005).
+          left_out_negative: a negative fare that nobody has explained (ADR-005).
+          no_price: too little was given to work the fare out.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [printed_total, parts_total_was_blank, parts_total_disagreed, left_out_not_taka, left_out_negative, no_price]
+      - name: is_base_fare_filled
+        description: True when we worked out the base fare from the total.
+      - name: is_destination_filled
+        description: True when the destination came from A's row for the same booking.
+      - name: is_cabin_filled
+        description: True when the cabin came from A's row for the same booking.
+
 unit_tests:
+  - name: gaps_are_filled_only_with_proof
+    description: Each gap is filled from the files or left empty, and the right fare is used.
+    model: int_bookings_clean
+    given:
+      - input: ref('int_bookings')
+        format: sql
+        rows: |
+          select supplier, booking_id, currency, destination_code, cabin, base_fare::numeric as base_fare,
+                 100::numeric as taxes, 10::numeric as fees, printed_total::numeric as printed_total,
+                 'BS'::text as airline_code, 'US-Bangla'::text as airline_name, 'DAC'::text as origin_code, 1 as passengers,
+                 null::text as channel, 1 as delivery_id, null::text as file_name, 2 as line_number, null::timestamptz as loaded_at
+          from (values
+              ('consolidator_a', 'a pair', 'BDT', 'DXB', 'Economy', 1000, 1110),
+              ('consolidator_b', 'b pair', 'BDT', null, null, 1000, 1500),
+              ('consolidator_b', 'no partner', 'BDT', null, null, 1000, 1111),
+              ('consolidator_b', 'blank total', 'BDT', 'DXB', 'Economy', 1000, null),
+              ('consolidator_b', 'blank base', 'BDT', 'DXB', 'Economy', null, 1110),
+              ('consolidator_b', 'both blank', 'BDT', 'DXB', 'Economy', null, null),
+              ('consolidator_a', 'dollars', 'USD', 'DXB', 'Economy', 1000, 1110),
+              ('consolidator_a', 'negative', 'BDT', 'DXB', 'Economy', 1000, -1110)
+          ) as v (supplier, booking_id, currency, destination_code, cabin, base_fare, printed_total)
+      - input: ref('int_booking_matches')
+        rows:
+          - {a_booking_id: a pair, b_booking_id: b pair, is_linked: true}
+          - {a_booking_id: a pair, b_booking_id: no partner, is_linked: false}
+      - input: ref('int_booking_dates')
+        format: sql
+        rows: |
+          select supplier, booking_id, null::date as booking_date, null::date as travel_date, null::date as return_date
+          from (values
+              ('consolidator_a', 'a pair'), ('consolidator_b', 'b pair'), ('consolidator_b', 'no partner'),
+              ('consolidator_b', 'blank total'), ('consolidator_b', 'blank base'), ('consolidator_b', 'both blank'),
+              ('consolidator_a', 'dollars'), ('consolidator_a', 'negative')
+          ) as v (supplier, booking_id)
+      - input: ref('int_bookings_counted_once')
+        rows:
+          - {supplier: consolidator_a, booking_id: a pair, matching_b_booking_id: b pair}
+    expect:
+      rows:
+        - {booking_id: a pair, is_counted_in_combined: true, destination_code: DXB, cabin: Economy, base_fare: 1000, fare: 1110, fare_source: printed_total, is_base_fare_filled: false, is_destination_filled: false, is_cabin_filled: false}
+        - {booking_id: b pair, is_counted_in_combined: false, destination_code: DXB, cabin: Economy, base_fare: 1000, fare: 1110, fare_source: parts_total_disagreed, is_base_fare_filled: false, is_destination_filled: true, is_cabin_filled: true}
+        - {booking_id: no partner, is_counted_in_combined: false, destination_code: null, cabin: null, base_fare: 1000, fare: 1111, fare_source: printed_total, is_base_fare_filled: false, is_destination_filled: false, is_cabin_filled: false}
+        - {booking_id: blank total, is_counted_in_combined: false, destination_code: DXB, cabin: Economy, base_fare: 1000, fare: 1110, fare_source: parts_total_was_blank, is_base_fare_filled: false, is_destination_filled: false, is_cabin_filled: false}
+        - {booking_id: blank base, is_counted_in_combined: false, destination_code: DXB, cabin: Economy, base_fare: 1000, fare: 1110, fare_source: printed_total, is_base_fare_filled: true, is_destination_filled: false, is_cabin_filled: false}
+        - {booking_id: both blank, is_counted_in_combined: false, destination_code: DXB, cabin: Economy, base_fare: null, fare: null, fare_source: no_price, is_base_fare_filled: false, is_destination_filled: false, is_cabin_filled: false}
+        - {booking_id: dollars, is_counted_in_combined: false, destination_code: DXB, cabin: Economy, base_fare: 1000, fare: null, fare_source: left_out_not_taka, is_base_fare_filled: false, is_destination_filled: false, is_cabin_filled: false}
+        - {booking_id: negative, is_counted_in_combined: false, destination_code: DXB, cabin: Economy, base_fare: 1000, fare: null, fare_source: left_out_negative, is_base_fare_filled: false, is_destination_filled: false, is_cabin_filled: false}
+
   - name: the_same_trip_is_matched_across_suppliers
     description: Missing details are allowed, different ones are not, and a double match is not linked.
     model: int_booking_matches
