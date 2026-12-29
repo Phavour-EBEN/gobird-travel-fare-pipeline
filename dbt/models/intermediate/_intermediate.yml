@@ -19,3 +19,78 @@ models:
       - name: has_unknown_city
         description: True when a city was written but is not in the city_names or airports list.
         data_tests: [not_null]
+
+  - name: int_booking_rows
+    description: >
+      Every row received, ranked among the rows for the same supplier and booking
+      ID. The newest file wins, then a known destination, then the row with the
+      most details, then the later line (ADR-012, ADR-002).
+    columns:
+      - name: details
+        description: What the row knows about the booking, without the empty values.
+      - name: version_rank
+        description: 1 for the row we count, 2 or more for the rows set aside.
+
+  - name: int_bookings
+    description: >
+      One row per supplier and booking ID. A booking that both suppliers sent
+      still appears twice here, once for each.
+
+  - name: int_rows_set_aside
+    description: >
+      Every row that is not counted, with the reason and the row kept instead.
+      Nothing is deleted.
+    columns:
+      - name: kept_delivery_id
+        description: The delivery of the row we counted instead.
+      - name: kept_line_number
+        description: The line of the row we counted instead.
+      - name: reason
+        description: >
+          newer_file_received: a later file has this booking.
+          exact_copy: the same details twice in one file.
+          less_complete: the kept row has everything this one has, and more.
+          conflicting_values: the two rows disagree, so a person should look.
+          each_has_something_missing: each row has a detail the other lacks, so a
+          person should look.
+        data_tests:
+          - not_null
+          - accepted_values:
+              arguments:
+                values: [newer_file_received, exact_copy, less_complete, conflicting_values, each_has_something_missing]
+      - name: differences
+        description: Each detail that differs, with this row's value and the kept one.
+
+unit_tests:
+  - name: the_right_row_is_kept
+    description: The newest file wins, then a known destination, then the most details, then the later line.
+    model: int_booking_rows
+    given:
+      - input: ref('int_fares_combined')
+        format: sql
+        rows: |
+          select
+              'x'::text as supplier, booking_id, delivery_id, line_number, destination_code, cabin, passengers,
+              null::date[] as booking_dates, null::date[] as travel_dates, null::date[] as return_dates,
+              null::text as airline_code, null::text as origin_code, null::text as currency,
+              null::numeric as base_fare, null::numeric as taxes, null::numeric as fees, null::numeric as printed_total
+          from (values
+              ('newest file wins', 1, 9, 'DXB', 'Economy', 2),
+              ('newest file wins', 2, 3, null, null, null),
+              ('destination before details', 1, 2, 'DXB', null, null),
+              ('destination before details', 1, 3, null, 'Economy', 2),
+              ('most details', 1, 2, 'DXB', 'Economy', 2),
+              ('most details', 1, 3, 'DXB', 'Economy', null),
+              ('later line', 1, 2, 'DXB', 'Economy', 2),
+              ('later line', 1, 3, 'DXB', 'Economy', 2)
+          ) as v (booking_id, delivery_id, line_number, destination_code, cabin, passengers)
+    expect:
+      rows:
+        - {booking_id: newest file wins, delivery_id: 2, line_number: 3, version_rank: 1}
+        - {booking_id: newest file wins, delivery_id: 1, line_number: 9, version_rank: 2}
+        - {booking_id: destination before details, delivery_id: 1, line_number: 2, version_rank: 1}
+        - {booking_id: destination before details, delivery_id: 1, line_number: 3, version_rank: 2}
+        - {booking_id: most details, delivery_id: 1, line_number: 2, version_rank: 1}
+        - {booking_id: most details, delivery_id: 1, line_number: 3, version_rank: 2}
+        - {booking_id: later line, delivery_id: 1, line_number: 3, version_rank: 1}
+        - {booking_id: later line, delivery_id: 1, line_number: 2, version_rank: 2}

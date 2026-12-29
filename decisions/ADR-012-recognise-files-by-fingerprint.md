@@ -60,6 +60,6 @@ The loader is `plugins/fare_loader.py`, and its tests are in `tests/test_fare_lo
 - **The same file loaded twice at the same moment:** tested. One load succeeds and the other is recorded as skipped.
 - **A rejected file:** tested. It can be tried again after the problem is fixed, because only a successful load counts as already loaded.
 - **A file ten times larger:** tested once with 613,660 rows. It loaded in 15.6 seconds, against 2.7 seconds for the normal file.
-- **Not yet tested:** using the newest price when a booking is in two deliveries. That rule belongs in the dbt models, which are not built yet.
+- **A booking in two deliveries:** tested with made-up rows. The row from the newest delivery is kept, even when the older one has more details. The older row goes to `int_rows_set_aside`, which is built to show what changed. No real corrected file has arrived yet.
 - **Not yet covered:** a corrected file that leaves a booking out. We cannot tell a cancelled booking from one that is simply not in that file, so the old row stays.
 - **Not yet covered:** an old file released late. If it repeats a booking from a newer file, the late one would win. The pipeline should flag bookings whose price changes between deliveries.
