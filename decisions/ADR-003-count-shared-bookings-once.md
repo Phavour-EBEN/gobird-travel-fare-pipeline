@@ -42,4 +42,6 @@ We link the two rows as a pair and keep both. Routes and combined averages count
 ## What this survives
 
 - **Different date styles, rounding and missing values:** tested. All 160 pairs are one to one, including one with no destination in B.
-- **Not yet covered:** a pair whose two halves arrive in different files or on different days, and two customers with identical trips and fares, which becomes more likely as volume grows.
+- **Halves that arrive at different times:** tested in both orders. Every run compares all the bookings we hold, so a booking counts once from its first file, and switches to A's total when A's row arrives. Figures already reported can therefore change.
+- **Two customers with identical trips and fares:** when a booking has more than one possible partner, the pipeline links none of them and warns, so a person can decide. Until then they may be counted twice. There are none today.
+- **Not yet covered:** two separate sales, one from each consolidator, with the same trip and base fare. They would look like a pair and be counted once.

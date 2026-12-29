@@ -90,7 +90,72 @@ models:
           True when the return date is before the trip starts, such as the default
           date of 1 June 2025 (ADR-009). The return date is then left empty.
 
+  - name: int_booking_matches
+    description: >
+      Bookings from A and B that describe the same trip at the same base fare.
+      The suppliers use different IDs, so the details are compared (ADR-003).
+    columns:
+      - name: a_booking_id
+        description: Consolidator A's ID.
+        data_tests: [not_null]
+      - name: b_booking_id
+        description: Consolidator B's ID.
+        data_tests: [not_null]
+      - name: is_linked
+        description: >
+          True when neither booking matches any other, so we treat them as one.
+          False when there is more than one possible partner.
+
+  - name: int_bookings_counted_once
+    description: >
+      One row per real booking, for figures that combine both suppliers. A
+      booking that both sent is counted through A's row (ADR-003).
+    columns:
+      - name: supplier
+        description: The supplier whose row and total we use.
+      - name: booking_id
+        description: That supplier's ID for the booking.
+      - name: matching_b_booking_id
+        description: B's ID for the same booking. Empty when only one supplier sent it.
+
 unit_tests:
+  - name: the_same_trip_is_matched_across_suppliers
+    description: Missing details are allowed, different ones are not, and a double match is not linked.
+    model: int_booking_matches
+    given:
+      - input: ref('int_bookings')
+        format: sql
+        rows: |
+          select supplier, booking_id, 'BS'::text as airline_code, 'DAC'::text as origin_code, destination_code,
+                 booking_dates::date[] as booking_dates, '{2026-09-20}'::date[] as travel_dates, return_dates::date[] as return_dates,
+                 passengers, base_fare::numeric as base_fare, 100::numeric as taxes, 10::numeric as fees, printed_total::numeric as printed_total
+          from (values
+              ('consolidator_a', 'same', '{2026-08-25}', 'DXB', null, 1, 1000, 1110),
+              ('consolidator_b', 'same', '{2026-08-25}', 'DXB', null, 1, 1001, 1500),
+              ('consolidator_a', 'both dates unclear', '{2026-01-02,2026-02-01}', 'DXB', null, 1, 2000, 2110),
+              ('consolidator_b', 'both dates unclear', '{2026-01-02,2026-02-01}', 'DXB', null, 1, 2000, 2110),
+              ('consolidator_a', 'details missing', '{2026-08-25}', 'DXB', null, 1, 3000, 3110),
+              ('consolidator_b', 'details missing', '{2026-08-25}', null, null, null, null, 3110),
+              ('consolidator_a', 'other fare', '{2026-08-25}', 'DXB', null, 1, 4000, 4110),
+              ('consolidator_b', 'other fare', '{2026-08-25}', 'DXB', null, 1, 4003, 4113),
+              ('consolidator_a', 'other destination', '{2026-08-25}', 'DXB', null, 1, 5000, 5110),
+              ('consolidator_b', 'other destination', '{2026-08-25}', 'DOH', null, 1, 5000, 5110),
+              ('consolidator_a', 'only one has a return', '{2026-08-25}', 'DXB', '{2026-09-30}', 1, 6000, 6110),
+              ('consolidator_b', 'only one has a return', '{2026-08-25}', 'DXB', null, 1, 6000, 6110),
+              ('consolidator_a', 'no price in B', '{2026-08-25}', 'DXB', null, 9, 7000, 7110),
+              ('consolidator_b', 'no price in B', '{2026-08-25}', 'DXB', null, 9, null, null),
+              ('consolidator_a', 'twin 1', '{2026-08-25}', 'DXB', null, 1, 8000, 8110),
+              ('consolidator_a', 'twin 2', '{2026-08-25}', 'DXB', null, 1, 8000, 8110),
+              ('consolidator_b', 'twin', '{2026-08-25}', 'DXB', null, 1, 8000, 8110)
+          ) as v (supplier, booking_id, booking_dates, destination_code, return_dates, passengers, base_fare, printed_total)
+    expect:
+      rows:
+        - {a_booking_id: same, b_booking_id: same, is_linked: true}
+        - {a_booking_id: both dates unclear, b_booking_id: both dates unclear, is_linked: true}
+        - {a_booking_id: details missing, b_booking_id: details missing, is_linked: true}
+        - {a_booking_id: twin 1, b_booking_id: twin, is_linked: false}
+        - {a_booking_id: twin 2, b_booking_id: twin, is_linked: false}
+
   - name: unclear_dates_are_settled_only_by_evidence
     description: Each clue settles the date it should, and nothing is guessed.
     model: int_booking_dates
