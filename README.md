@@ -61,7 +61,8 @@ Create these folders next to `docker-compose.yml` (they are mounted into Airflow
 - `dags/`: your DAG files -> `/opt/airflow/dags`
 - `dbt/`: your dbt project **and** `profiles.yml` -> `/opt/airflow/dbt` (`DBT_PROFILES_DIR` points here)
 - `data/` -> `/opt/airflow/data` (drop new consolidator files here)
-- `logs/`, `plugins/`: Airflow's own
+- `logs/`, `plugins/`: Airflow's own. Airflow reads `plugins/` only when it starts, so after
+  changing a file there run `docker compose restart airflow-scheduler airflow-dag-processor airflow-triggerer airflow-apiserver`
 
 ## Calling dbt from Airflow
 
