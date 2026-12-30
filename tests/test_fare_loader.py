@@ -18,6 +18,8 @@ from concurrent.futures import ThreadPoolExecutor
 from pathlib import Path
 from unittest import mock
 
+import psycopg
+
 HOME = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(HOME / "plugins"))
 
@@ -33,8 +35,11 @@ def row(ref, total="100.00"):
 
 
 def test_database():
-    with mock.patch.dict(os.environ, GOBIRD_DB_NAME=TEST_DB):
-        return connect()
+    """Always the test database, even when two tests or threads connect at once."""
+    return psycopg.connect(
+        host=os.environ["GOBIRD_DB_HOST"], port=os.environ["GOBIRD_DB_PORT"],
+        user=os.environ["GOBIRD_DB_USER"], password=os.environ["GOBIRD_DB_PASSWORD"],
+        dbname=TEST_DB, autocommit=True)
 
 
 def setUpModule():
