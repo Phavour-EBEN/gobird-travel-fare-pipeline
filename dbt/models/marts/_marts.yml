@@ -78,7 +78,67 @@ models:
       - name: last_booking_date
         description: The latest booking day included.
 
+  - name: popular_routes
+    description: >
+      How many bookings each route has, over all the bookings received so far.
+      Each direction is its own route (ADR-016). It shows both suppliers together,
+      then each one on its own.
+    columns:
+      - name: popularity_rank
+        description: 1 is the most booked route. Routes with equal bookings share a rank. Empty for Unknown.
+      - name: route
+        description: >
+          The two cities, such as Dhaka to Riyadh. Unknown holds the bookings whose
+          start or destination was not given or not recognised.
+        data_tests: [not_null, unique]
+      - name: city_pair
+        description: >
+          The same two cities in alphabetical order, whichever way the trip goes.
+          Add up the rows that share it to see both directions together.
+      - name: origin_code
+        description: Airport where the trip starts.
+      - name: destination_code
+        description: Airport where the trip goes.
+      - name: bookings
+        description: Bookings from both suppliers together. A booking that both sent counts once.
+      - name: share_of_bookings_pct
+        description: This route's share of all bookings, in percent. Unknown is included in the total.
+      - name: a_bookings
+        description: All of Consolidator A's bookings on this route.
+      - name: b_bookings
+        description: All of Consolidator B's (FlyAsia) bookings on this route, including those that A also sent.
+      - name: bookings_sent_by_both
+        description: >
+          Bookings that both suppliers sent. bookings is a_bookings + b_bookings
+          minus this number.
+
 unit_tests:
+  - name: each_direction_is_its_own_route
+    description: Directions are counted apart, a pair counts once, ties share a rank, and Unknown has none.
+    model: popular_routes
+    given:
+      - input: ref('airports')
+        rows:
+          - {airport_code: DAC, city: Dhaka}
+          - {airport_code: CGP, city: Chattogram}
+          - {airport_code: DXB, city: Dubai}
+      - input: ref('int_bookings_clean')
+        rows:
+          - {supplier: consolidator_a, origin_code: DAC, destination_code: CGP, is_counted_in_combined: true, matching_b_booking_id: B1}
+          - {supplier: consolidator_b, origin_code: DAC, destination_code: CGP, is_counted_in_combined: false, matching_b_booking_id: null}
+          - {supplier: consolidator_b, origin_code: DAC, destination_code: CGP, is_counted_in_combined: true, matching_b_booking_id: null}
+          - {supplier: consolidator_a, origin_code: CGP, destination_code: DAC, is_counted_in_combined: true, matching_b_booking_id: null}
+          - {supplier: consolidator_a, origin_code: DAC, destination_code: DXB, is_counted_in_combined: true, matching_b_booking_id: null}
+          - {supplier: consolidator_b, origin_code: DAC, destination_code: null, is_counted_in_combined: true, matching_b_booking_id: null}
+          - {supplier: consolidator_b, origin_code: CGP, destination_code: null, is_counted_in_combined: true, matching_b_booking_id: null}
+          - {supplier: consolidator_a, origin_code: null, destination_code: DAC, is_counted_in_combined: true, matching_b_booking_id: null}
+    expect:
+      rows:
+        - {popularity_rank: 1, route: Dhaka to Chattogram, city_pair: Chattogram - Dhaka, bookings: 2, a_bookings: 1, b_bookings: 2, bookings_sent_by_both: 1}
+        - {popularity_rank: 2, route: Chattogram to Dhaka, city_pair: Chattogram - Dhaka, bookings: 1, a_bookings: 1, b_bookings: 0, bookings_sent_by_both: 0}
+        - {popularity_rank: 2, route: Dhaka to Dubai, city_pair: Dhaka - Dubai, bookings: 1, a_bookings: 1, b_bookings: 0, bookings_sent_by_both: 0}
+        - {popularity_rank: null, route: Unknown, city_pair: null, bookings: 3, a_bookings: 1, b_bookings: 2, bookings_sent_by_both: 0}
+
   - name: a_pair_counts_once_in_the_daily_fares
     description: A booking that both suppliers sent counts once together, and once for each supplier.
     model: airline_fares_by_day
