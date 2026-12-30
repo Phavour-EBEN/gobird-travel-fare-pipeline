@@ -21,6 +21,27 @@ seeds:
         description: The airline name shown in reports.
         data_tests: [unique, not_null]
 
+  - name: holiday_periods
+    description: >
+      The travel days that count as each holiday. The dates cover the days when
+      fares were high in 2025-26, and Rafiq has not confirmed them (ADR-017).
+      Winter 2026-27 repeats the dates of the winter before. Eid moves every
+      year, so add each new one here.
+    config:
+      column_types:
+        first_day: date
+        last_day: date
+    columns:
+      - name: holiday
+        description: The holiday and its year, as shown in reports.
+        data_tests: [unique, not_null]
+      - name: first_day
+        description: First travel day of the period.
+        data_tests: [not_null]
+      - name: last_day
+        description: Last travel day of the period.
+        data_tests: [not_null]
+
   - name: city_names
     description: >
       Every way a supplier has written a city, and the airport it means. To teach

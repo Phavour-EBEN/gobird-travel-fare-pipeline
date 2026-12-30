@@ -112,7 +112,88 @@ models:
           Bookings that both suppliers sent. bookings is a_bookings + b_bookings
           minus this number.
 
+  - name: fares_by_season
+    description: >
+      How fares move with the seasons, by travel date, for both suppliers
+      together. Each holiday has one row, and the other days of each month have
+      one row (ADR-017).
+    columns:
+      - name: period
+        description: >
+          The holiday, or the month without its holiday days. Unknown holds the
+          bookings whose travel date is missing or could not be settled.
+        data_tests: [not_null, unique]
+      - name: is_holiday
+        description: True for the periods listed in holiday_periods.
+      - name: first_day
+        description: First travel day of the holiday or month.
+      - name: last_day
+        description: Last travel day of the holiday or month.
+      - name: bookings
+        description: Trips that start in this period. A booking that both suppliers sent counts once.
+      - name: bookings_with_fare
+        description: How many of those bookings have a fare we can use.
+      - name: total_fare
+        description: >
+          Those fares added up, in taka. To get the average for several periods, add
+          these up and divide by the sum of bookings_with_fare.
+      - name: average_fare
+        description: Average fare in taka. It also moves when people fly to different places.
+      - name: difference_from_usual_pct
+        description: >
+          How much higher or lower fares are than usual, in percent. Usual is the
+          average fare on normal days for the same route and cabin. 80 means 80%
+          higher. Use this, not average_fare, to compare seasons.
+      - name: bookings_compared
+        description: >
+          How many bookings difference_from_usual_pct is based on. Bookings
+          without a fare, a cabin or a destination cannot be compared.
+      - name: is_complete
+        description: >
+          False when more bookings can still arrive for these travel days, or when
+          some were made before our files begin. Treat those rows with care.
+
 unit_tests:
+  - name: each_trip_counts_in_one_period
+    description: A holiday has its own row, fares are compared for the same route and cabin, and unknown dates are kept.
+    model: fares_by_season
+    given:
+      - input: ref('holiday_periods')
+        rows:
+          - {holiday: Eid al-Fitr 2026, first_day: "2026-03-15", last_day: "2026-03-26"}
+      - input: ref('int_bookings_clean')
+        rows:
+          - {is_counted_in_combined: true, booking_date: "2025-07-01", travel_date: "2025-08-10", origin_code: DAC, destination_code: DXB, cabin: Economy, fare: 100}
+          - {is_counted_in_combined: true, booking_date: "2026-01-10", travel_date: "2026-03-14", origin_code: DAC, destination_code: DXB, cabin: Economy, fare: 100}
+          - {is_counted_in_combined: true, booking_date: "2026-01-10", travel_date: "2026-03-27", origin_code: DAC, destination_code: DXB, cabin: First, fare: 1000}
+          - {is_counted_in_combined: true, booking_date: "2026-01-10", travel_date: "2026-03-15", origin_code: DAC, destination_code: DXB, cabin: Economy, fare: 180}
+          - {is_counted_in_combined: true, booking_date: "2026-01-10", travel_date: "2026-03-26", origin_code: DAC, destination_code: DXB, cabin: null, fare: 300}
+          - {is_counted_in_combined: false, booking_date: "2026-01-10", travel_date: "2026-03-20", origin_code: DAC, destination_code: DXB, cabin: Economy, fare: 999}
+          - {is_counted_in_combined: true, booking_date: "2026-04-15", travel_date: null, origin_code: DAC, destination_code: DXB, cabin: Economy, fare: 500}
+    expect:
+      rows:
+        - {period: August 2025, is_holiday: false, first_day: "2025-08-01", last_day: "2025-08-31", bookings: 1, total_fare: 100, bookings_compared: 1, is_complete: false}
+        - {period: March 2026, is_holiday: false, first_day: "2026-03-01", last_day: "2026-03-31", bookings: 2, total_fare: 1100, bookings_compared: 2, is_complete: true}
+        - {period: Eid al-Fitr 2026, is_holiday: true, first_day: "2026-03-15", last_day: "2026-03-26", bookings: 2, total_fare: 480, bookings_compared: 1, is_complete: true}
+        - {period: Unknown, is_holiday: false, first_day: null, last_day: null, bookings: 1, total_fare: 500, bookings_compared: 1, is_complete: false}
+
+  - name: a_holiday_is_compared_with_usual_fares
+    description: 181 against a usual fare of 100 is 81% higher, and a fare without a cabin is left out of the comparison.
+    model: fares_by_season
+    given:
+      - input: ref('holiday_periods')
+        rows:
+          - {holiday: Eid al-Fitr 2026, first_day: "2026-03-15", last_day: "2026-03-26"}
+      - input: ref('int_bookings_clean')
+        rows:
+          - {is_counted_in_combined: true, booking_date: "2026-01-10", travel_date: "2026-03-14", origin_code: DAC, destination_code: DXB, cabin: Economy, fare: 100}
+          - {is_counted_in_combined: true, booking_date: "2026-01-10", travel_date: "2026-03-15", origin_code: DAC, destination_code: DXB, cabin: Economy, fare: 181}
+          - {is_counted_in_combined: true, booking_date: "2026-01-10", travel_date: "2026-03-16", origin_code: DAC, destination_code: DXB, cabin: null, fare: 900}
+    expect:
+      rows:
+        - {period: Eid al-Fitr 2026, difference_from_usual_pct: 81.0, bookings_compared: 1}
+        - {period: March 2026, difference_from_usual_pct: 0.0, bookings_compared: 1}
+
   - name: each_direction_is_its_own_route
     description: Directions are counted apart, a pair counts once, ties share a rank, and Unknown has none.
     model: popular_routes

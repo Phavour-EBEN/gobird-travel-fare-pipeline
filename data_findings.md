@@ -386,6 +386,9 @@ The checks are in `analysis/final_figures.sql`, except the first row, which was 
 
 - **Whether a printed total covers one passenger or the whole booking.** Fares are the same for one, two, three or four passengers, so the total looks like a price per person. The averages here are per booking, as printed.
 - **Whether foreign airlines really sell flights within Bangladesh.** 19,416 bookings (30.6%) are domestic flights under nine foreign airlines, such as Singapore Airlines from Cox's Bazar to Chittagong. Foreign airlines are not normally allowed to do this. The bookings are kept, but without them those nine airlines would average 84,984 taka instead of 54,864.
+- **Why winter 2026-27 shows no price rise.** The 475 trips booked so far for 15 December 2026 to 5 January 2027 are at normal prices. They were all booked at least 101 days ahead. A year earlier, trips booked 91 to 120 days ahead already cost about 86% more than usual.
+- **Why fares were about 1.9 times the usual level in early July 2025.** This covers 94 trips up to 12 July 2025. It is not one of the holiday periods used here, the same days in 2026 were normal, and booking late does not explain it.
+- Whether the holiday dates used here match GoBird's own. They were taken from the days when fares were high.
 - Which exchange rate GoBird uses, and whether it applies on the booking date or the payment date.
 - Whether the 160 matching bookings are one sale reported by both consolidators, and which consolidator's total GoBird paid.
 - Whether a negative fare is a refund, a cancellation or a mistake.
