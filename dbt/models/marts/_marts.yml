@@ -5,8 +5,14 @@ models:
     description: >
       Fares for each airline on each booking day, as totals and counts. To get the
       average for any period, add up total_fare and divide by the sum of
-      bookings_with_fare. Do not average the daily averages.
+      bookings_with_fare. Do not average the daily averages. Each run saves only
+      the rows that changed, for any day, however old (ADR-015).
     columns:
+      - name: day_airline
+        description: The booking day and airline code together. It identifies the row to update.
+        data_tests: [not_null, unique]
+      - name: updated_at
+        description: When this row last changed. A run that changes nothing leaves it as it was.
       - name: booking_date
         description: The day the bookings were made. Empty for bookings whose date could not be settled.
       - name: airline_code
@@ -76,6 +82,9 @@ unit_tests:
   - name: a_pair_counts_once_in_the_daily_fares
     description: A booking that both suppliers sent counts once together, and once for each supplier.
     model: airline_fares_by_day
+    overrides:
+      macros:
+        is_incremental: false
     given:
       - input: ref('int_bookings_clean')
         rows:
@@ -88,6 +97,39 @@ unit_tests:
       rows:
         - {booking_date: "2026-08-24", airline_code: BS, airline_name: US-Bangla, bookings: 3, bookings_with_fare: 2, total_fare: 3000, a_bookings: 2, a_bookings_with_fare: 1, a_total_fare: 1000, b_bookings: 2, b_bookings_with_fare: 2, b_total_fare: 3300}
         - {booking_date: "2026-08-25", airline_code: ZZ, airline_name: Unknown, bookings: 1, bookings_with_fare: 1, total_fare: 500, a_bookings: 1, a_bookings_with_fare: 1, a_total_fare: 500, b_bookings: 0, b_bookings_with_fare: 0, b_total_fare: 0}
+
+  - name: only_changed_days_are_saved
+    description: An unchanged day is skipped. A changed, new or emptied day is saved, however old it is.
+    model: airline_fares_by_day
+    overrides:
+      macros:
+        is_incremental: true
+    given:
+      - input: ref('int_bookings_clean')
+        rows:
+          - {supplier: consolidator_a, booking_date: "2026-08-24", airline_code: BS, airline_name: US-Bangla, fare: 1000, is_counted_in_combined: true}
+          - {supplier: consolidator_a, booking_date: "2025-07-01", airline_code: BS, airline_name: US-Bangla, fare: 1000, is_counted_in_combined: true}
+          - {supplier: consolidator_a, booking_date: "2025-07-01", airline_code: BS, airline_name: US-Bangla, fare: 2000, is_counted_in_combined: true}
+          - {supplier: consolidator_a, booking_date: "2026-08-25", airline_code: BS, airline_name: US-Bangla, fare: 500, is_counted_in_combined: true}
+          - {supplier: consolidator_a, booking_date: null, airline_code: BS, airline_name: US-Bangla, fare: 700, is_counted_in_combined: true}
+      - input: this
+        format: sql
+        rows: |
+          select day_airline, booking_date::date as booking_date, 'BS'::text as airline_code, 'US-Bangla'::text as airline_name,
+                 1::bigint as bookings, 1::bigint as bookings_with_fare, total_fare::numeric as total_fare,
+                 1::bigint as a_bookings, 1::bigint as a_bookings_with_fare, total_fare::numeric as a_total_fare,
+                 0::bigint as b_bookings, 0::bigint as b_bookings_with_fare, 0::numeric as b_total_fare
+          from (values
+              ('2026-08-24 BS', '2026-08-24', 1000),
+              ('2025-07-01 BS', '2025-07-01', 1000),
+              ('2026-08-26 BS', '2026-08-26', 500),
+              ('no date BS', null, 700)
+          ) as v (day_airline, booking_date, total_fare)
+    expect:
+      rows:
+        - {day_airline: 2025-07-01 BS, bookings: 2, total_fare: 3000}
+        - {day_airline: 2026-08-25 BS, bookings: 1, total_fare: 500}
+        - {day_airline: 2026-08-26 BS, bookings: 0, total_fare: 0}
 
   - name: the_average_is_not_an_average_of_averages
     description: One fare of 100,000 and nine of 50,000 average 55,000, not 75,000.
