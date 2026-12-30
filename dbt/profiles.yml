@@ -3,7 +3,7 @@
 gobird:
   target: warehouse
   outputs:
-    warehouse:
+    warehouse: &warehouse
       type: postgres
       host: "{{ env_var('GOBIRD_DB_HOST') }}"
       port: "{{ env_var('GOBIRD_DB_PORT') | int }}"
@@ -12,3 +12,7 @@ gobird:
       password: "{{ env_var('GOBIRD_DB_PASSWORD') }}"
       schema: staging  # used only by a model that does not name its own schema
       threads: 4
+
+    # The same database, but the final figures go to mart_rehearsal, where they
+    # are tested before Rafiq's tables are touched (ADR-018).
+    rehearsal: *warehouse

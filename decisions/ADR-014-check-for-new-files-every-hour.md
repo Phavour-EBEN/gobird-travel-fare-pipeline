@@ -56,4 +56,4 @@ Each supplier has its own task, so a bad file from one does not stop the other f
 - **Not yet tested:** a dropped database connection during a real run, and real hourly files.
 - **Not yet covered:** a file with an unexpected name. Only names starting with `fares_consolidator_a` or `fares_consolidator_b` are picked up, and nothing reports the others.
 - **Not yet covered:** a rejected file left in the folder. It is tried, and fails, every hour until someone replaces or removes it.
-- **For the dbt stages:** they should run when anything was loaded since the last successful build, not only when this run loaded something. Otherwise, a build that fails would not be tried again until the next file arrives.
+- **A dbt stage that fails:** it is tried again at the next hourly run, because the dbt stages run every hour, with or without a new file (ADR-018).

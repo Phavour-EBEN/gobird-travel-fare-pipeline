@@ -14,7 +14,7 @@ We also had to choose what happens when a check finds a problem. Stopping every 
 
 ## Decision
 
-Airflow runs dbt as one command per stage: source freshness, then cleaning and matching, then the figures. Each stage starts only if the one before it succeeded, and only one run of the pipeline is active at a time.
+Airflow runs dbt as one command per stage: source freshness, then cleaning and matching, then the figures. Each stage starts only if the one before it succeeded, and only one run of the pipeline is active at a time. A rejected file is the one exception: the stages go on with the other supplier's file (ADR-018).
 
 Checks have two levels:
 
@@ -55,5 +55,5 @@ Nothing here is tested yet, because the pipeline is not built. These are the cas
 - **A stage fails halfway:** later stages do not start, and a retry gives the same figures as a clean run.
 - **A new city spelling arrives:** the figures are published, the booking is under "Unknown", and an email names the spelling.
 - **Two runs are started together:** the second waits for the first.
-- **Not yet solved:** a check that fails on the final figures themselves. dbt tests a table after building it, so yesterday's figures would already be replaced. Until we design for this, "yesterday's figures stay in place" holds only for problems caught in the earlier stages.
+- **A check that fails on the final figures themselves:** solved in ADR-018. The figures are built and tested in a separate schema first, so the last good ones stay in place.
 - **Not yet decided:** how many unknown names in one file should turn the warning into a stop. A file full of them probably means that its layout has changed.
