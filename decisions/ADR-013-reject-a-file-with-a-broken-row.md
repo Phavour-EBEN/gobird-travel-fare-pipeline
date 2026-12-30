@@ -43,5 +43,5 @@ Rafiq keeps yesterday's figures and gets an email. The other supplier's file is 
 
 - **A row that is cut short:** tested. The file is rejected with the line number, and no rows are loaded.
 - **Missing or extra columns, an empty file, and text that cannot be read:** tested. Each is rejected with its own reason.
-- **Not yet covered:** a file that stops exactly at the end of a row. No row looks broken, so it would load. The pipeline still needs a check that warns when a file is much smaller than usual.
+- **A file that stops exactly at the end of a row:** no row looks broken, so it loads. If it has fewer than half the usual rows, a warning is sent (ADR-020).
 - **The email:** tested in Airflow. It gives the file, the line and the reason, and is sent once (ADR-019).

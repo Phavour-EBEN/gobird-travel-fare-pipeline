@@ -392,6 +392,7 @@ The checks are in `analysis/final_figures.sql`, except the first row, which was 
 - Which exchange rate GoBird uses, and whether it applies on the booking date or the payment date.
 - Whether the 160 matching bookings are one sale reported by both consolidators, and which consolidator's total GoBird paid.
 - Whether a negative fare is a refund, a cancellation or a mistake.
+- Whether each nightly file holds only the new bookings or the whole history again. The file from A covers 432 days with bookings, and the one from B covers 13. This decides how big a normal file is.
 - Whether GoBird uses price adjustments of −25%, −10%, +15% or +30%.
 - Whether Rafiq agrees that a repeated booking ID counts as one booking.
 - Whether Rafiq wants the two directions of a route counted separately or together.

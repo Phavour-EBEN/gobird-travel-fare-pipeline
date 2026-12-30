@@ -85,7 +85,7 @@ def send_alerts(ti=None, dag_run=None) -> None:  # Airflow fills in both
 
     with connect() as conn:
         problems, checked = find_problems(
-            conn, dag_run.run_id, dag_run.start_date, states, Path(DBT_FOLDER) / "target")
+            conn, dag_run.run_id, dag_run.start_date, states, Path(DBT_FOLDER) / "target", DATA_FOLDER)
         sent = report(conn, problems, checked, dag_run.run_id, run_url, send)
     print(f"{len(problems)} problems in this run, {sent} emails sent.")
 

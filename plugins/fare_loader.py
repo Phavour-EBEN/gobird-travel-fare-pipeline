@@ -29,6 +29,10 @@ class Supplier:
     table: str
     columns: tuple[str, ...]
 
+    @property
+    def file_pattern(self) -> str:
+        return f"{self.table}*.csv"
+
 
 # To add a supplier: create its raw table, then describe its file here.
 SUPPLIERS = {
@@ -212,7 +216,7 @@ def load_new_files(conn: psycopg.Connection, supplier_name: str, folder: Path,
     done = set(conn.execute(
         "SELECT file_name, fingerprint FROM raw.file_deliveries"
         " WHERE supplier = %s AND status IN ('loaded', 'skipped')", (supplier_name,)))
-    new = [path for path in folder.glob(f"{SUPPLIERS[supplier_name].table}*.csv")
+    new = [path for path in folder.glob(SUPPLIERS[supplier_name].file_pattern)
            if (path.name, fingerprint(path)) not in done]
     if not new:
         return []

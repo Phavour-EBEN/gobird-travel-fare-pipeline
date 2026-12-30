@@ -1,4 +1,4 @@
-"""Tests for the alerts, covering the cases in ADR-019.
+"""Tests for the alerts, covering the cases in ADR-019 and ADR-020.
 
 They use a separate database and made-up results, and send no email. Run them
 together with the loader's tests, using the command in test_fare_loader.py.
@@ -57,7 +57,10 @@ class AlertTestCase(unittest.TestCase):
         self.conn.execute("TRUNCATE ops.problems")
         folder = tempfile.TemporaryDirectory()
         self.addCleanup(folder.cleanup)
-        self.target = Path(folder.name)
+        self.target = Path(folder.name) / "target"
+        self.data = Path(folder.name) / "data"
+        self.target.mkdir()
+        self.data.mkdir()
         self.runs = 0
 
     def reject(self, contents="abc", name="fares_consolidator_b.csv", reason="line 7 has 3 values, expected 15"):
@@ -94,7 +97,7 @@ class AlertTestCase(unittest.TestCase):
         """Run the alerts for one hourly run and return the emails sent, as (subject, body)."""
         self.runs += 1
         run_id, sent = f"run_{self.runs}", []
-        problems, checked = find_problems(self.conn, run_id, STARTED, ALL_GOOD | states, self.target)
+        problems, checked = find_problems(self.conn, run_id, STARTED, ALL_GOOD | states, self.target, self.data)
         report(self.conn, problems, checked, run_id, "http://localhost:8080/run",
                send or (lambda subject, body: sent.append((subject, body))))
         return sent
@@ -178,6 +181,86 @@ class DbtResults(AlertTestCase):
         (subject, body), = self.run_alerts(clean_and_match="failed")
         self.assertEqual(subject, "[GoBird] Task failed: clean_and_match")
         self.assertIn("Logs", body)
+
+
+class SuspiciousFiles(AlertTestCase):
+    def loaded(self, *sizes, supplier="consolidator_a", days_ago=0):
+        """Record loaded files of these sizes, oldest first."""
+        for rows in sizes:
+            self.conn.execute(
+                "INSERT INTO raw.file_deliveries (supplier, file_name, fingerprint, status, row_count, received_at)"
+                " VALUES (%s, 'fares_consolidator_a.csv', gen_random_uuid()::text, 'loaded', %s,"
+                " now() - %s * interval '1 day')", (supplier, rows, days_ago))
+
+    def arrives(self, name, minutes_ago=60):
+        path = self.data / name
+        path.write_text("anything")
+        changed = datetime.now(UTC).timestamp() - minutes_ago * 60
+        os.utime(path, (changed, changed))
+        return path
+
+    def test_a_small_file_is_emailed_once(self):
+        self.loaded(60000, 20000)
+        (subject, body), = self.run_alerts()
+        self.assertEqual(subject, "[GoBird] Small file: fares_consolidator_a.csv")
+        self.assertIn("20,000 rows", body)
+        self.assertIn("about 60,000", body)
+        self.assertEqual(self.run_alerts(), [])
+
+    def test_only_less_than_half_is_small(self):
+        self.loaded(60000, 30000)
+        self.assertEqual(self.run_alerts(), [])
+        self.loaded(100)
+        self.assertEqual(len(self.run_alerts()), 1)
+
+    def test_the_first_file_and_the_other_supplier_are_not_compared(self):
+        self.loaded(60000)
+        self.loaded(2000, supplier="consolidator_b")
+        self.assertEqual(self.run_alerts(), [])
+
+    def test_one_odd_file_does_not_change_the_usual_size(self):
+        self.loaded(1000, 1000, 10000, 1000, days_ago=1)
+        self.assertEqual(self.run_alerts(), [])
+
+    def test_the_usual_size_follows_a_change_to_hourly_files(self):
+        self.loaded(*[60000] * 7, *[2500] * 10)
+        self.assertEqual(len(self.run_alerts()), 4)  # then 2,500 is the usual size
+
+    def test_a_small_file_is_still_reported_after_a_failed_email(self):
+        def broken(subject, body):
+            raise OSError("the mail server is down")
+
+        self.loaded(60000, 20000)
+        with self.assertRaises(OSError):
+            self.run_alerts(send=broken)
+        self.assertEqual(len(self.run_alerts()), 1)
+
+    def test_an_old_small_file_is_closed_without_an_email(self):
+        self.loaded(60000, 20000, days_ago=8)
+        self.assertEqual(self.run_alerts(), [])
+
+    def test_a_file_with_an_unexpected_name_is_emailed_until_it_is_moved(self):
+        path = self.arrives("consolidator_b_fares.csv")
+        (subject, body), = self.run_alerts()
+        self.assertEqual(subject, "[GoBird] File not recognised: consolidator_b_fares.csv")
+        self.assertIn("fares_consolidator_a or fares_consolidator_b", body)
+        self.assertEqual(self.run_alerts(), [])
+        path.unlink()
+        self.assertEqual(self.run_alerts(), [])
+        self.arrives("consolidator_b_fares.csv")
+        self.assertEqual(len(self.run_alerts()), 1)
+
+    def test_several_unexpected_names_share_an_email(self):
+        for name in ("one.csv", "fares_consolidator_a.CSV", "fares_consolidator_b.csv.zip"):
+            self.arrives(name)
+        (subject, _), = self.run_alerts()
+        self.assertIn("(and 2 more)", subject)
+
+    def test_expected_hidden_and_arriving_files_are_left_alone(self):
+        self.arrives("fares_consolidator_a_2026-09-05.csv")
+        self.arrives(".gitkeep")
+        self.arrives("fares_consolidator_a.csv.part", minutes_ago=1)
+        self.assertEqual(self.run_alerts(), [])
 
 
 class OtherProblems(AlertTestCase):

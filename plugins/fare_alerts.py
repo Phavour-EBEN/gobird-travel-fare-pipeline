@@ -7,13 +7,19 @@ Once it is fixed, it is closed, so it would be reported again if it came back.
 import json
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import UTC, datetime
+from fnmatch import fnmatchcase
 from html import escape
 from pathlib import Path
 
 import psycopg
 
+from fare_loader import SUPPLIERS
+
 FRESHNESS = "check_freshness"
+ALERTS = "send_alerts"
+SMALL_FILE = 0.5  # warn when a file has fewer rows than this share of the usual number (ADR-020)
+STILL_ARRIVING = 600  # seconds; a file changed more recently than this may not have its final name yet
 
 # What a failure in each dbt stage means for Rafiq.
 EFFECT = {
@@ -78,6 +84,51 @@ def rejected_files(conn: psycopg.Connection, run_id: str) -> list[Problem]:
         first_step=f"Open data/{name} and look at the place named above. Ask the supplier for a corrected"
                    " file, put it in the data folder and remove this one. The next hourly run loads it.",
     ) for supplier, name, contents, reason in found]
+
+
+def small_files(conn: psycopg.Connection) -> list[Problem]:
+    """Find loaded files with far fewer rows than the same supplier's files before them.
+
+    It looks back a week, not only at this run, so a warning that could not be
+    sent is sent by the next run. The usual size is the middle one of up to seven
+    earlier files, so a single odd file does not change it.
+    """
+    found = conn.execute("""
+        SELECT f.delivery_id, f.supplier, f.file_name, f.row_count, usual.row_count
+        FROM raw.file_deliveries AS f
+        CROSS JOIN LATERAL (
+            SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY earlier.row_count) AS row_count
+            FROM (SELECT row_count FROM raw.file_deliveries
+                  WHERE supplier = f.supplier AND status = 'loaded' AND delivery_id < f.delivery_id
+                  ORDER BY delivery_id DESC LIMIT 7) AS earlier
+        ) AS usual
+        WHERE f.status = 'loaded' AND f.received_at > now() - interval '7 days'
+          AND f.row_count < %s * usual.row_count
+        ORDER BY f.delivery_id""", (SMALL_FILE,))
+    return [Problem(
+        key=f"small|{delivery_id}", task_id=f"load_{supplier}", title=f"Small file: {name}",
+        what=f"{name} from {supplier} has {rows:,} rows. This supplier usually sends about {usual:,.0f}.",
+        effect="The file was loaded and its bookings are in the figures. If the file is incomplete,"
+               " the rest of its bookings are missing.",
+        first_step="Ask the supplier how many rows they sent. If it was more, ask for the complete file and"
+                   " put it in the data folder. Bookings that are already loaded are not counted twice.",
+    ) for delivery_id, supplier, name, rows, usual in found]
+
+
+def unexpected_files(folder: Path, now: datetime) -> list[Problem]:
+    """Find what is in the data folder that no load task will ever pick up."""
+    patterns = [supplier.file_pattern for supplier in SUPPLIERS.values()]
+    starts = " or ".join(supplier.table for supplier in SUPPLIERS.values())
+    return [Problem(
+        key=f"unexpected|{path.name}", task_id=ALERTS, title=f"File not recognised: {path.name}",
+        what=f"{path.name} is in the data folder, but its name does not match any supplier, so it was not loaded.",
+        effect="If it holds bookings, they are not in the figures.",
+        first_step=f"If it is a supplier's file, rename it to start with {starts} and end in .csv."
+                   " The next hourly run loads it. If not, move it out of the data folder.",
+    ) for path in sorted(folder.iterdir())
+        if not path.name.startswith(".")
+        and not (path.is_file() and any(fnmatchcase(path.name, pattern) for pattern in patterns))
+        and now.timestamp() - path.stat().st_mtime > STILL_ARRIVING]
 
 
 def explain(node: dict) -> str:
@@ -145,11 +196,12 @@ def stale_sources(results: dict) -> list[Problem]:
 
 
 def find_problems(conn: psycopg.Connection, run_id: str, run_started: datetime,
-                  states: dict[str, str], target: Path) -> tuple[list[Problem], set[str]]:
+                  states: dict[str, str], target: Path, folder: Path) -> tuple[list[Problem], set[str]]:
     """Return this run's problems, and the tasks whose checks were all completed."""
     problems = rejected_files(conn, run_id)
     rejected = {problem.task_id for problem in problems}
-    checked = set()
+    problems += small_files(conn) + unexpected_files(folder, datetime.now(UTC))
+    checked = {ALERTS}  # the folder was looked at just now
 
     for task_id, state in states.items():
         if state not in ("success", "failed"):
@@ -213,12 +265,17 @@ def report(conn: psycopg.Connection, problems: list[Problem], checked: set[str],
             conn.execute("UPDATE ops.problems SET size = %s"
                          " WHERE problem_key = %s AND resolved_at IS NULL", (current[key].size, key))
 
-    # Test results from one task share an email. Every other problem gets its own.
+    # Test results from one task share an email, and so do files with unexpected names.
+    # Every other problem gets its own.
     emails: dict[str, list[Problem]] = {}
     for p in current.values():
         if p.key not in known or p.size > known[p.key][0]:
-            level = p.key.rsplit("|", 1)[-1]
-            emails.setdefault(f"{p.task_id}|{level}" if p.key.startswith("dbt|") else p.key, []).append(p)
+            group = p.key
+            if p.key.startswith("dbt|"):
+                group = f"{p.task_id}|{p.key.rsplit('|', 1)[-1]}"
+            elif p.key.startswith("unexpected|"):
+                group = "unexpected"
+            emails.setdefault(group, []).append(p)
 
     for group in emails.values():
         send(*write_email(group, run_id, run_url))
