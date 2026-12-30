@@ -4,22 +4,30 @@
 
 Each supplier has its own task, so a bad file from one does not stop the other.
 The figures are built and tested in a separate place first. If a test fails there,
-Rafiq keeps the last good figures (ADR-018).
+Rafiq keeps the last good figures (ADR-018). At the end, each new problem is
+emailed once (ADR-019).
 """
 
+import os
 from datetime import timedelta
 from pathlib import Path
+from urllib.parse import quote
 
 import pendulum
+from airflow.providers.smtp.hooks.smtp import SmtpHook
+from airflow.providers.smtp.notifications.smtp import SmtpNotifier
 from airflow.providers.standard.operators.bash import BashOperator
 from airflow.providers.standard.operators.empty import EmptyOperator
 from airflow.sdk import DAG, task
 from airflow.sdk.exceptions import AirflowFailException
 
+from fare_alerts import find_problems, report
 from fare_loader import SUPPLIERS, connect, load_new_files
 
 DATA_FOLDER = Path("/opt/airflow/data")
 DBT_FOLDER = "/opt/airflow/dbt"
+ALERTS_TO = os.environ["ALERT_TO"]  # from .env; Mailpit catches every email
+AIRFLOW_URL = "http://localhost:8080"
 
 
 # Retries are for problems that waiting can fix, such as a dropped connection.
@@ -52,6 +60,36 @@ def dbt_stage(task_id: str, command: str, **options) -> BashOperator:
     )
 
 
+# If this task itself fails, Airflow sends a plain email instead.
+@task(
+    trigger_rule="all_done",
+    retries=2,
+    retry_delay=timedelta(minutes=1),
+    on_failure_callback=SmtpNotifier(
+        smtp_conn_id="smtp_default",
+        to=ALERTS_TO,
+        subject="[GoBird] The alerts themselves are not working",
+        html_content="The send_alerts task failed, so problems in this run may not have been reported."
+                     " In Airflow, open the latest gobird_fares run and look for red tasks.",
+    ),
+)
+def send_alerts(ti=None, dag_run=None) -> None:  # Airflow fills in both
+    """Email every new problem in this run, whichever task it came from (ADR-019)."""
+    states = ti.get_task_states(dag_id=dag_run.dag_id, run_ids=[dag_run.run_id])[dag_run.run_id]
+    run_url = f"{AIRFLOW_URL}/dags/{dag_run.dag_id}/runs/{quote(dag_run.run_id)}"
+
+    def send(subject: str, body: str) -> None:
+        with SmtpHook(smtp_conn_id="smtp_default") as mail:
+            mail.send_email_smtp(to=ALERTS_TO, subject=subject, html_content=body)
+        print(f"Sent: {subject}")
+
+    with connect() as conn:
+        problems, checked = find_problems(
+            conn, dag_run.run_id, dag_run.start_date, states, Path(DBT_FOLDER) / "target")
+        sent = report(conn, problems, checked, dag_run.run_id, run_url, send)
+    print(f"{len(problems)} problems in this run, {sent} emails sent.")
+
+
 with DAG(
     dag_id="gobird_fares",
     description="Load new supplier files and update the figures every hour",
@@ -71,8 +109,13 @@ with DAG(
     rehearse = dbt_stage("rehearse_figures", "build --select path:models/marts --target rehearsal")
     publish = dbt_stage("publish_figures", "run --select path:models/marts")
 
+    # A supplier that has gone quiet does not stop the figures.
+    freshness = dbt_stage("check_freshness", "source freshness", trigger_rule="all_done")
+
     loads >> clean >> rehearse >> publish
+    loads >> freshness
+    [*loads, freshness, clean, rehearse, publish] >> send_alerts()
 
     # Airflow judges a run by its last tasks. Without this one, a run with a rejected
-    # file would be marked as a success once the figures are published.
-    loads >> EmptyOperator(task_id="every_file_loaded")
+    # file would be marked as a success once the alerts are sent.
+    [*loads, freshness, publish] >> EmptyOperator(task_id="everything_worked")

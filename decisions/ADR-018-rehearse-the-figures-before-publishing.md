@@ -46,7 +46,7 @@ Two smaller questions also had to be settled to connect dbt to Airflow: when dbt
 
 - **What this buys:** a figure that fails a test never reaches Rafiq's tables.
 - **What this costs:** the final tables are built twice, and every hourly run takes about a minute and a half.
-- **What it costs the client if I am wrong:** after a rejected file, the combined figures miss that supplier's newest bookings until the file is replaced. The failed run is the only sign of this until the alert emails are built.
+- **What it costs the client if I am wrong:** after a rejected file, the combined figures miss that supplier's newest bookings until the file is replaced. The alert email says which file is missing (ADR-019).
 - **What would make me revisit this:** Rafiq preferring no update to a partial one, or runs taking more than 30 minutes.
 
 ## What this survives

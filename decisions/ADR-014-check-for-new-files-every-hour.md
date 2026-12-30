@@ -55,5 +55,5 @@ Each supplier has its own task, so a bad file from one does not stop the other f
 - **A file still arriving:** tested in the loader's own tests. It waits, then loads the complete file. If the file never stops changing, it gives up and loads nothing.
 - **Not yet tested:** a dropped database connection during a real run, and real hourly files.
 - **Not yet covered:** a file with an unexpected name. Only names starting with `fares_consolidator_a` or `fares_consolidator_b` are picked up, and nothing reports the others.
-- **Not yet covered:** a rejected file left in the folder. It is tried, and fails, every hour until someone replaces or removes it.
+- **A rejected file left in the folder:** it is tried, and fails, every hour until someone replaces or removes it. It is emailed only once (ADR-019).
 - **A dbt stage that fails:** it is tried again at the next hourly run, because the dbt stages run every hour, with or without a new file (ADR-018).
