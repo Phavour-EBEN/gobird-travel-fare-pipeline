@@ -252,13 +252,13 @@ unit_tests:
       - input: ref('int_bookings')
         format: sql
         rows: |
-          select 'x'::text as supplier, 1 as delivery_id, booking_id,
+          select 'x'::text as supplier, booking_id,
                  booking_dates::date[] as booking_dates, travel_dates::date[] as travel_dates, return_dates::date[] as return_dates
           from (values
               ('both readings fit', '{2026-06-01}', '{2026-06-07,2026-07-06}', null),
               ('settled by the return', '{2026-06-01}', '{2026-06-07,2026-07-06}', '{2026-07-20}'),
               ('settled by the booking', '{2026-06-01}', '{2026-03-07,2026-07-03}', null),
-              ('booking settled by its file', '{2026-02-06,2026-06-02}', '{2026-06-20}', null),
+              ('booking settled by its neighbours', '{2026-02-06,2026-06-02}', '{2026-06-20}', null),
               ('return is a default date', '{2026-06-01}', '{2026-06-20}', '{2025-06-01}'),
               ('travel is unreadable', '{2026-06-01}', '{}', null)
           ) as v (booking_id, booking_dates, travel_dates, return_dates)
@@ -267,7 +267,7 @@ unit_tests:
         - {booking_id: both readings fit, booking_date: "2026-06-01", travel_date: null, return_date: null, travel_date_settled_by: undecided, has_return_before_departure: false}
         - {booking_id: settled by the return, booking_date: "2026-06-01", travel_date: "2026-07-06", return_date: "2026-07-20", travel_date_settled_by: length_of_trip, has_return_before_departure: false}
         - {booking_id: settled by the booking, booking_date: "2026-06-01", travel_date: "2026-07-03", return_date: null, travel_date_settled_by: days_after_booking, has_return_before_departure: false}
-        - {booking_id: booking settled by its file, booking_date: "2026-06-02", travel_date: "2026-06-20", return_date: null, travel_date_settled_by: only_one_reading, has_return_before_departure: false}
+        - {booking_id: booking settled by its neighbours, booking_date: "2026-06-02", travel_date: "2026-06-20", return_date: null, travel_date_settled_by: only_one_reading, has_return_before_departure: false}
         - {booking_id: return is a default date, booking_date: "2026-06-01", travel_date: "2026-06-20", return_date: null, travel_date_settled_by: only_one_reading, has_return_before_departure: true}
         - {booking_id: travel is unreadable, booking_date: "2026-06-01", travel_date: null, return_date: null, travel_date_settled_by: unreadable, has_return_before_departure: false}
 

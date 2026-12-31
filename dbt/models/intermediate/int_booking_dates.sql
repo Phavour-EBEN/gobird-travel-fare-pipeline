@@ -10,26 +10,32 @@
 
 with clear_dates as (
     select
-        supplier, booking_id, delivery_id, booking_dates, travel_dates, return_dates,
+        supplier, booking_id, booking_dates, travel_dates, return_dates,
         case when cardinality(booking_dates) = 1 then booking_dates[1] end as clear_date
     from {{ ref('int_bookings') }}
 ),
 
 -- When could this booking have been made? Between the clear dates of its
--- neighbours by ID or, where IDs are not in order, within a week of the clear
--- dates in its own file.
+-- neighbours by ID or, where IDs are only roughly in order, within a week of the
+-- clear dates of the 20 bookings on each side. The file a booking came in is not
+-- used: an hourly file can be too small to hold a single clear date.
 limits as (
     select
         *,
         case when supplier in {{ ids_in_booking_order }}
             then max(clear_date) over (partition by supplier order by booking_id)
-            else min(clear_date) over (partition by supplier, delivery_id) - 7
+            else min(clear_date) over nearby - 7
         end as earliest,
         case when supplier in {{ ids_in_booking_order }}
             then min(clear_date) over (partition by supplier order by booking_id desc)
-            else max(clear_date) over (partition by supplier, delivery_id) + 7
+            else max(clear_date) over nearby + 7
         end as latest
     from clear_dates
+    window nearby as (
+        partition by supplier
+        order by length(booking_id), booking_id  -- so that FA-100000 comes after FA-99999
+        rows between 20 preceding and 20 following
+    )
 ),
 
 booked as materialized (
