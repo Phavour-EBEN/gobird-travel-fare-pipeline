@@ -14,6 +14,8 @@ We give the analyst one HTML file, made with `scripts/make_docs.sh`. It opens in
 
 The script makes no page if a table or column has no description, or if the page holds a password or key.
 
+The newest page is also kept in Git, in `docs/`. At first we left it out, because it can always be made again. We changed that on the same day: people who have only the GitHub link could not see it otherwise.
+
 ## Alternatives considered
 
 ### Alternative A: A web page that is always on
@@ -31,7 +33,7 @@ The script makes no page if a table or column has no description, or if the page
 ## Consequences
 
 - **What this buys:** the analyst can answer "where does this figure come from?" without asking us.
-- **What this costs:** somebody must make and send a new file after a change. The file is not kept in Git, because it can always be made again.
+- **What this costs:** after a change, somebody must make a new file, send it, and replace the old one in Git. Each version adds about 3 MB to the repository.
 - **What it costs the client if I am wrong:** the analyst could read an old copy and misunderstand a changed column. The figures themselves are not affected.
 - **What would make me revisit this:** several readers, or a server that they can all reach. A page that is always on would then be better.
 
@@ -42,4 +44,4 @@ The script makes no page if a table or column has no description, or if the page
 - **A password in the page:** the script stopped and named the setting, without printing the password.
 - **No internet connection:** the page loads nothing from outside.
 
-- **Not covered:** the page shows our code and the name of the database user, so it is meant for Rafiq's team, not for the public. The script cannot tell whether a description is still true.
+- **Not covered:** the repository is public, so anyone can read the page. It shows our code and the name of the database user, which were already public there, and no bookings or passwords. The script cannot tell whether a description is still true, or whether the page in Git is the newest.
