@@ -1,0 +1,52 @@
+version: 2
+
+# What each of our own lists said, and when (ADR-025). No figure reads these
+# tables: figures always use the lists as they are today.
+#
+# Never delete them. They cannot be rebuilt from the supplier files.
+#
+# dbt adds these columns:
+#   dbt_valid_from   when this version was first seen, in UTC
+#   dbt_valid_to     when it was replaced. Empty for the version that is true now
+#   dbt_is_deleted   True when the line was removed from the list
+
+snapshots:
+  - name: airlines_history
+    description: Every version of the airlines list. One row per airline code and version.
+    relation: ref('airlines')
+    config:
+      unique_key: airline_code
+    columns:
+      - name: airline_code
+        data_tests: &one_version_is_true_now
+          - not_null
+          - unique:
+              config:
+                where: dbt_valid_to is null
+
+  - name: airports_history
+    description: Every version of the airports list. One row per airport code and version.
+    relation: ref('airports')
+    config:
+      unique_key: airport_code
+    columns:
+      - name: airport_code
+        data_tests: *one_version_is_true_now
+
+  - name: city_names_history
+    description: Every version of the city spellings. One row per spelling and version.
+    relation: ref('city_names')
+    config:
+      unique_key: written_as
+    columns:
+      - name: written_as
+        data_tests: *one_version_is_true_now
+
+  - name: holiday_periods_history
+    description: Every version of the holiday dates. One row per holiday and version.
+    relation: ref('holiday_periods')
+    config:
+      unique_key: holiday
+    columns:
+      - name: holiday
+        data_tests: *one_version_is_true_now

@@ -29,3 +29,10 @@ models:
 seeds:
   gobird:
     +schema: reference
+
+snapshots:
+  gobird:
+    +schema: history
+    +strategy: check  # our lists have no "last changed" date, so compare the values
+    +check_cols: all
+    +hard_deletes: new_record  # a line we remove is recorded, not forgotten
