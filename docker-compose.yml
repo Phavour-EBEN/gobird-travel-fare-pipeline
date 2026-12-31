@@ -194,5 +194,34 @@ services:
       airflow-init:
         condition: service_completed_successfully
 
+  watchman:
+    # Outside Airflow on purpose: it sends the email when Airflow cannot (ADR-023).
+    # It gets only the settings it needs, and none of Airflow's secrets.
+    image: gobird-airflow:3.3.2-dbt1.11
+    entrypoint: ["python", "-u", "/opt/watchman/watchman.py"]
+    environment:
+      GOBIRD_DB_HOST: postgres
+      GOBIRD_DB_PORT: "5432"
+      GOBIRD_DB_NAME: ${GOBIRD_DB_NAME:-gobird}
+      GOBIRD_DB_USER: ${POSTGRES_USER:-gobird}
+      GOBIRD_DB_PASSWORD: ${POSTGRES_PASSWORD}
+      SMTP_HOST: mailpit
+      SMTP_PORT: "1025"
+      ALERT_FROM: ${ALERT_FROM:-airflow@gobird.test}
+      ALERT_TO: ${ALERT_TO:-rafiq.pricing@gobird.test}
+    volumes:
+      - ./watchman:/opt/watchman:ro
+    healthcheck:
+      # Unhealthy when it has not looked for 15 minutes.
+      test: ["CMD-SHELL", "find /tmp/watchman_alive -mmin -15 | grep -q ."]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 30s
+    restart: unless-stopped
+    depends_on:
+      mailpit:
+        condition: service_healthy
+
 volumes:
   pgdata:

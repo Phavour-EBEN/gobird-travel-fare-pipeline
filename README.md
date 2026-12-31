@@ -8,6 +8,7 @@ This folder is the plumbing so you can spend your hours on the pipeline.
 | `airflow-apiserver` | Airflow 3.3.2 UI and REST API | http://localhost:8080 |
 | `airflow-scheduler`, `airflow-dag-processor`, `airflow-triggerer` | The rest of Airflow 3 (LocalExecutor, so no worker or Redis) | - |
 | `mailpit` | Local mail catcher: every alert the pipeline sends lands here, nothing leaves your machine | http://localhost:8025 |
+| `watchman` | Sends an email when no pipeline run has finished for two hours, even when Airflow is down | - |
 | `airflow-init` | Runs once: migrates the metadata DB and creates your admin user | - |
 
 ## What's in the folder
@@ -70,7 +71,7 @@ After the first start, and when a new table is added in `sql/`, run this from
 the project folder in Git Bash. Tables that already exist are left alone:
 
 ```bash
-for f in raw_tables alerts_table run_turns_table; do
+for f in raw_tables alerts_table run_turns_table finished_runs_table; do
   docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < sql/$f.sql
 done
 ```

@@ -107,6 +107,12 @@ def send_alerts(ti=None, dag_run=None) -> None:  # Airflow fills in both
         problems, checked = find_problems(
             conn, dag_run.run_id, started, states, Path(DBT_FOLDER) / "target", DATA_FOLDER)
         sent = report(conn, problems, checked, dag_run.run_id, run_url, send)
+        # The watchman raises the alarm when no run gets this far for too long (ADR-023).
+        conn.execute(
+            "INSERT INTO ops.finished_runs (run_id, figures_published) VALUES (%s, %s)"
+            " ON CONFLICT (run_id) DO UPDATE"
+            " SET finished_at = now(), figures_published = excluded.figures_published",
+            (dag_run.run_id, states.get("publish_figures") == "success"))
     print(f"{len(problems)} problems in this run, {sent} emails sent.")
 
 

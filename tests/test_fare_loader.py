@@ -5,6 +5,7 @@ the real raw tables are never touched. Run from the project folder in Git Bash:
 
     MSYS_NO_PATHCONV=1 docker compose run --rm --no-deps -T \\
         -v ./tests:/opt/airflow/tests -v ./sql:/opt/airflow/sql \\
+        -v ./watchman:/opt/airflow/watchman \\
         --entrypoint python airflow-scheduler -m unittest discover -s /opt/airflow/tests -v
 """
 
