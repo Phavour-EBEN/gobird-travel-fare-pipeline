@@ -97,7 +97,7 @@ The schedule did not change: the pipeline already ran every hour and picks up an
 ## What to know when the real files arrive
 
 - **Expect a few "small file" emails.** The first two hourly files from each supplier were reported as small, because they were compared with the large history file (ADR-020). They were loaded, and nothing needs to be done.
-- **The limit for a quiet supplier is still 26 hours,** which suits nightly files. On the day the hourly files start, change `freshness` in `dbt/models/staging/_sources.yml` to 3 hours for the email and 6 for a failed run. Change it back to 26 and 50 afterwards (ADR-019).
+- **The limit for a quiet supplier is still 26 hours,** which suits nightly files. On the day the hourly files start, change `quiet_after_hours` in `dbt/dbt_project.yml` to 3 for the email, and `error_after` in `dbt/models/staging/_sources.yml` to 6 for a failed run. Change it back to 26 and 50 afterwards (ADR-019).
 - **Not tested:** ten times the volume in every file for months. Each run cleans all bookings again, so run times will grow with the history.
 
 ## Rows in each hourly file

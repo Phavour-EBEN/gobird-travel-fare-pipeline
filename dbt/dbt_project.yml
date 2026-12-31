@@ -6,6 +6,11 @@ profile: gobird  # which connection in profiles.yml to use
 flags:
   send_anonymous_usage_stats: false
 
+vars:
+  # A supplier is reported as quiet after this many hours. While files arrive
+  # hourly, use 3 here and 6 for error_after in models/staging/_sources.yml (ADR-019).
+  quiet_after_hours: 26
+
 models:
   gobird:
     staging:

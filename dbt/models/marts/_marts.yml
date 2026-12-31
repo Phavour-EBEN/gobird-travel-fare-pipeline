@@ -1,6 +1,27 @@
 version: 2
 
 models:
+  - name: how_up_to_date
+    description: >
+      Look here before using the other figures. One row per supplier, saying
+      whether the figures are up to date. The age is worked out at the moment you
+      open it, so it is right even when the pipeline is not running.
+    columns:
+      - name: supplier
+        description: consolidator_a, or consolidator_b (FlyAsia).
+        data_tests: [not_null, unique]
+      - name: status
+        description: >
+          "Up to date", or what is wrong: the figures have not been updated for two
+          hours or more, or this supplier has not sent a new file for too long.
+        data_tests: [not_null]
+      - name: figures_updated_at
+        description: When the figures were last checked and published, in Dhaka time.
+      - name: last_file_received_at
+        description: When this supplier's last new file was loaded, in Dhaka time.
+      - name: last_booking_date
+        description: The newest booking date from this supplier that is in the figures.
+
   - name: airline_fares_by_day
     description: >
       Fares for each airline on each booking day, as totals and counts. To get the
@@ -154,6 +175,47 @@ models:
           some were made before our files begin. Treat those rows with care.
 
 unit_tests:
+  - name: old_figures_are_shown_as_old
+    description: A run that did not publish does not make the figures look new.
+    model: how_up_to_date
+    given:
+      - input: source('ops', 'finished_runs')
+        format: sql
+        rows: |
+          select 'published' as run_id, now() - interval '9.5 hours' as finished_at, true as figures_published
+          union all select 'stopped by a check', now(), false
+      - input: source('raw', 'file_deliveries')
+        format: sql
+        rows: |
+          select 'consolidator_a' as supplier, now() - interval '10 hours' as received_at, 'loaded' as status
+      - input: ref('airline_fares_by_day')
+        rows: [{booking_date: 2026-09-05, a_bookings: 1, b_bookings: 0}]
+    expect:
+      rows:
+        - {supplier: consolidator_a, status: "OLD: the figures were last updated 9 hours ago", last_booking_date: 2026-09-05}
+
+  - name: a_quiet_supplier_is_named
+    description: A rejected file does not count as a new one, and the other supplier stays up to date.
+    model: how_up_to_date
+    given:
+      - input: source('ops', 'finished_runs')
+        format: sql
+        rows: select 'published' as run_id, now() as finished_at, true as figures_published
+      - input: source('raw', 'file_deliveries')
+        format: sql
+        rows: |
+          select 'consolidator_a' as supplier, now() - interval '5 hours' as received_at, 'loaded' as status
+          union all select 'consolidator_b', now() - interval '30.5 hours', 'loaded'
+          union all select 'consolidator_b', now(), 'rejected'
+      - input: ref('airline_fares_by_day')
+        rows:
+          - {booking_date: 2026-09-05, a_bookings: 3, b_bookings: 0}
+          - {booking_date: 2026-09-04, a_bookings: 1, b_bookings: 2}
+    expect:
+      rows:
+        - {supplier: consolidator_a, status: Up to date, last_booking_date: 2026-09-05}
+        - {supplier: consolidator_b, status: NO NEW FILE from this supplier for 30 hours, last_booking_date: 2026-09-04}
+
   - name: each_trip_counts_in_one_period
     description: A holiday has its own row, fares are compared for the same route and cabin, and unknown dates are kept.
     model: fares_by_season
