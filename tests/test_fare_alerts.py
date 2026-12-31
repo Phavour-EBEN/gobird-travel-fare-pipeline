@@ -138,7 +138,7 @@ class DbtResults(AlertTestCase):
         self.dbt_result("warn", rows=2)
         (subject, body), = self.run_alerts()
         self.assertEqual(subject, "[GoBird] Warning: every_name_is_known")
-        for part in ("each city that is not in our lists", "Dhakka 1", "Dhakka 2", "did not stop the figures"):
+        for part in ("each city that is not in our lists", "Dhakka 1", "Dhakka 2", "does not stop the figures"):
             self.assertIn(part, body)
 
     def test_a_warning_is_repeated_only_when_it_grows(self):

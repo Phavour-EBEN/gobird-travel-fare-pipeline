@@ -171,7 +171,7 @@ def dbt_problems(conn: psycopg.Connection, task_id: str, results: dict, manifest
         problems.append(Problem(
             key=f"dbt|{result['unique_id']}|{status}", task_id=task_id,
             title=f"{kind}: {node['name']}", what=what,
-            effect="This did not stop the figures. The bookings behind it are flagged or left out."
+            effect="On its own, this does not stop the figures. The bookings behind it are flagged or left out."
                    if status == "warn" else EFFECT[task_id],
             first_step=f"Read dbt/{node['original_file_path']}"
                        + (", then look at the rows below." if is_data_test else "."),
