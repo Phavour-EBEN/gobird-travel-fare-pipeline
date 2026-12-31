@@ -45,7 +45,8 @@ A dbt warning does not fail its task, so Airflow's own failure emails would neve
 - **What this buys:** every email is news, and says what to do about it.
 - **What this costs:** our own code (`plugins/fare_alerts.py`) and one more table to maintain.
 - **What it costs the client if I am wrong:** an email that is missed is not sent again, so a problem could stay open unnoticed. The run stays red in Airflow for a failure, but a warning shows only in `ops.problems`.
-- **What would make me revisit this:** a problem staying open for days because its one email was missed. A daily reminder of open problems would be the next step. Hourly files would also need shorter limits than 26 and 50 hours.
+- **What would make me revisit this:** a problem staying open for days because its one email was missed. A daily reminder of open problems would be the next step.
+- **While files arrive hourly:** the limits become 3 and 6 hours, from the day the hourly files start until they are nightly again. One late file is normal, three in a row are not. Changing them earlier would mark every run as failed.
 
 ## What this survives
 

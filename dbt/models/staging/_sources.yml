@@ -14,7 +14,7 @@ sources:
         description: >
           One row per line of consolidator A's files, every value as text.
           _delivery_id and _line_number identify a row.
-        config: &nightly_file  # change these limits when the files become hourly
+        config: &nightly_file  # while files arrive hourly, use 3 and 6 (ADR-019)
           loaded_at_field: _loaded_at
           freshness:
             warn_after: {count: 26, period: hour}   # last night's file is missing
