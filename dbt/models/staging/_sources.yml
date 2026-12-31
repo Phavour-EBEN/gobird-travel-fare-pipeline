@@ -10,6 +10,25 @@ sources:
         description: >
           One row for every file that was loaded, skipped or rejected, with the
           reason. A higher delivery_id is a newer delivery.
+        columns:
+          - name: delivery_id
+            description: Our number for this delivery. Higher is newer.
+          - name: supplier
+            description: consolidator_a, or consolidator_b (FlyAsia).
+          - name: file_name
+            description: The name of the file.
+          - name: fingerprint
+            description: A code worked out from the file's contents. The same contents always give the same code, so we never load them twice.
+          - name: received_at
+            description: When we read the file.
+          - name: row_count
+            description: How many rows were loaded. Empty when the file was not loaded.
+          - name: status
+            description: loaded, skipped (we already had the same contents) or rejected (not in this supplier's layout, or taken out by hand).
+          - name: reason
+            description: Why the file was skipped or rejected.
+          - name: run_id
+            description: The pipeline run that read the file.
       - name: fares_consolidator_a
         description: >
           One row per line of consolidator A's files, every value as text.
@@ -19,11 +38,91 @@ sources:
           freshness:
             warn_after: {count: "{{ var('quiet_after_hours') }}", period: hour}  # last night's file is missing
             error_after: {count: 50, period: hour}  # two nights are missing; 6 while files are hourly (ADR-019)
+        columns:
+          - name: booking_id
+            description: Consolidator A's ID for the booking. It can appear on more than one row.
+          - name: booking_date
+            description: The day the booking was made, written in several ways.
+          - name: airline_code
+            description: Two-character airline code.
+          - name: airline_name
+            description: The airline's name as A wrote it. Not used, because one airline is written in several ways; we use the code.
+          - name: origin_city
+            description: The city where the trip starts, written in several ways.
+          - name: destination_city
+            description: The city where the trip goes, written in several ways.
+          - name: depart_date
+            description: The day the trip starts, written in several ways.
+          - name: return_date
+            description: The day the trip ends. Often blank.
+          - name: cabin_class
+            description: Economy, Premium Economy, Business or First.
+          - name: base_fare
+            description: Fare before taxes and surcharges.
+          - name: taxes
+            description: Taxes.
+          - name: surcharges
+            description: Extra charges. We call them fees.
+          - name: total_fare
+            description: The total as A printed it.
+          - name: currency
+            description: BDT for taka. US dollars are written in several ways.
+          - name: passengers
+            description: Number of passengers. Usually a number, sometimes a word.
+          - name: channel
+            description: How the booking was sold, such as web or mobile_app.
+          - &delivery_id
+            name: _delivery_id
+            description: Added by us. The delivery this row came from, in file_deliveries.
+          - &file_name
+            name: _file_name
+            description: Added by us. The file this row came from.
+          - &line_number
+            name: _line_number
+            description: Added by us. The line of that file. The header is line 1.
+          - &loaded_at
+            name: _loaded_at
+            description: Added by us. When the row was loaded.
       - name: fares_consolidator_b
         description: >
           One row per line of consolidator B's (FlyAsia) files, every value as
           text. _delivery_id and _line_number identify a row.
         config: *nightly_file
+        columns:
+          - name: ref
+            description: Consolidator B's ID for the booking.
+          - name: txn_dt
+            description: The day the booking was made, written in several ways.
+          - name: carrier
+            description: Two-character airline code.
+          - name: from
+            description: Airport code where the trip starts.
+          - name: to
+            description: Airport code where the trip goes. Sometimes missing, or written as XXX.
+          - name: out_date
+            description: The day the trip starts, written in several ways.
+          - name: in_date
+            description: The day the trip ends. Often blank.
+          - name: class_of_service
+            description: The cabin as a letter. Y is Economy, W is Premium Economy, J is Business and F is First. Often blank.
+          - name: fare_amount
+            description: Fare before taxes and fees.
+          - name: tax_amount
+            description: Taxes.
+          - name: fee_amount
+            description: Fees.
+          - name: grand_total
+            description: The total as B printed it. Sometimes blank or TBA.
+          - name: ccy
+            description: The currency. BDT means taka.
+          - name: pax
+            description: Number of passengers. Usually a number, sometimes in words.
+          - name: source
+            description: B's own name, the same on every row. Not used.
+          - *delivery_id
+          - *file_name
+          - *line_number
+          - *loaded_at
 
   - name: ops
     description: What the pipeline writes down about its own runs.
@@ -32,3 +131,10 @@ sources:
         description: >
           When each pipeline run reached its end, and whether it published the
           figures (ADR-023).
+        columns:
+          - name: run_id
+            description: The pipeline run.
+          - name: finished_at
+            description: When it reached its end.
+          - name: figures_published
+            description: True when it published the figures, false when a problem stopped them.

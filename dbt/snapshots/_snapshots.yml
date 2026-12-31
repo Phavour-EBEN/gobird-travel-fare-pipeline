@@ -4,11 +4,6 @@ version: 2
 # tables: figures always use the lists as they are today.
 #
 # Never delete them. They cannot be rebuilt from the supplier files.
-#
-# dbt adds these columns:
-#   dbt_valid_from   when this version was first seen, in UTC
-#   dbt_valid_to     when it was replaced. Empty for the version that is true now
-#   dbt_is_deleted   True when the line was removed from the list
 
 snapshots:
   - name: airlines_history
@@ -18,11 +13,30 @@ snapshots:
       unique_key: airline_code
     columns:
       - name: airline_code
+        description: Two-letter airline code.
         data_tests: &one_version_is_true_now
           - not_null
           - unique:
               config:
                 where: dbt_valid_to is null
+      - name: airline_name
+        description: The airline name shown in reports.
+      # dbt adds the next five columns to every snapshot.
+      - &valid_from
+        name: dbt_valid_from
+        description: When this version was first used, in UTC.
+      - &valid_to
+        name: dbt_valid_to
+        description: When it was replaced, in UTC. Empty for the version that is true now.
+      - &is_deleted
+        name: dbt_is_deleted
+        description: True when the line was removed from the list.
+      - &updated_at
+        name: dbt_updated_at
+        description: Used by dbt. The same as dbt_valid_from.
+      - &scd_id
+        name: dbt_scd_id
+        description: Used by dbt. Identifies this version.
 
   - name: airports_history
     description: Every version of the airports list. One row per airport code and version.
@@ -31,7 +45,15 @@ snapshots:
       unique_key: airport_code
     columns:
       - name: airport_code
+        description: Three-letter airport code.
         data_tests: *one_version_is_true_now
+      - name: city
+        description: The city name shown in reports.
+      - *valid_from
+      - *valid_to
+      - *is_deleted
+      - *updated_at
+      - *scd_id
 
   - name: city_names_history
     description: Every version of the city spellings. One row per spelling and version.
@@ -40,7 +62,15 @@ snapshots:
       unique_key: written_as
     columns:
       - name: written_as
+        description: The city name as a supplier writes it.
         data_tests: *one_version_is_true_now
+      - name: airport_code
+        description: The airport it means.
+      - *valid_from
+      - *valid_to
+      - *is_deleted
+      - *updated_at
+      - *scd_id
 
   - name: holiday_periods_history
     description: Every version of the holiday dates. One row per holiday and version.
@@ -49,4 +79,14 @@ snapshots:
       unique_key: holiday
     columns:
       - name: holiday
+        description: The holiday and its year, as shown in reports.
         data_tests: *one_version_is_true_now
+      - name: first_day
+        description: First travel day of the period.
+      - name: last_day
+        description: Last travel day of the period.
+      - *valid_from
+      - *valid_to
+      - *is_deleted
+      - *updated_at
+      - *scd_id

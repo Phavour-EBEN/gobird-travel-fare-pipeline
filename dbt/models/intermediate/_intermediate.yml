@@ -4,14 +4,76 @@ models:
   - name: int_fares_combined
     description: >
       Every row from both suppliers in one shape, with airlines and cities matched
-      to one agreed name. One row for every row received. The other columns are
-      described in the staging models.
-    columns:
-      - name: airline_name
+      to one agreed name. One row for every row received.
+    columns:  # a column that appears in several tables is described once, here
+      - &supplier
+        name: supplier
+        description: Who sent the row, consolidator_a or consolidator_b (FlyAsia).
+      - &booking_id
+        name: booking_id
+        description: The supplier's own ID for the booking.
+      - &booking_dates
+        name: booking_dates
+        description: Every date the booking date could mean. No dates ({}) when it cannot be read, and empty when nothing was written.
+      - &travel_dates
+        name: travel_dates
+        description: Every date the departure date could mean, written like booking_dates.
+      - &return_dates
+        name: return_dates
+        description: Every date the return date could mean, written like booking_dates.
+      - &airline_code
+        name: airline_code
+        description: Two-character airline code.
+      - &origin_printed
+        name: origin_printed
+        description: Where the trip starts, as the supplier wrote it.
+      - &destination_printed
+        name: destination_printed
+        description: Where the trip goes, as the supplier wrote it.
+      - &cabin
+        name: cabin
+        description: Economy, Premium Economy, Business or First. Empty when not known.
+      - &passengers
+        name: passengers
+        description: Number of passengers. Empty when not known.
+      - &base_fare
+        name: base_fare
+        description: Fare before taxes and fees, in the row's currency. Empty when not given.
+      - &taxes
+        name: taxes
+        description: Taxes, in the row's currency.
+      - &fees
+        name: fees
+        description: Fees and surcharges, in the row's currency.
+      - &printed_total
+        name: printed_total
+        description: The total as the supplier printed it. It can be empty, negative, or disagree with its parts.
+      - &currency
+        name: currency
+        description: BDT (taka) or USD.
+      - &channel
+        name: channel
+        description: How the booking was sold, as the supplier wrote it. Consolidator B does not say.
+      - &delivery_id
+        name: delivery_id
+        description: The delivery this row came from, in raw.file_deliveries. Higher is newer.
+      - &file_name
+        name: file_name
+        description: The file this row came from.
+      - &line_number
+        name: line_number
+        description: The line of that file. The header is line 1.
+      - &loaded_at
+        name: loaded_at
+        description: When the row was loaded.
+      - &airline_name
+        name: airline_name
         description: The airline name shown in reports. Empty when the code is not in our list.
-      - name: origin_code
+      - &origin_code
+        name: origin_code
         description: Airport where the trip starts. Empty when missing or not recognised.
-      - name: destination_code
+      - &destination_code
+        name: destination_code
         description: Airport where the trip goes. Empty when missing or not recognised.
       - name: has_unknown_airline
         description: True when the airline code is not in the airlines list.
@@ -25,7 +87,34 @@ models:
       Every row received, ranked among the rows for the same supplier and booking
       ID. The newest file wins, then a known destination, then the row with the
       most details, then the later line (ADR-012, ADR-002).
-    columns:
+    columns: &booking_row_columns
+      - *supplier
+      - *booking_id
+      - *booking_dates
+      - *travel_dates
+      - *return_dates
+      - *airline_code
+      - *origin_printed
+      - *destination_printed
+      - *cabin
+      - *passengers
+      - *base_fare
+      - *taxes
+      - *fees
+      - *printed_total
+      - *currency
+      - *channel
+      - *delivery_id
+      - *file_name
+      - *line_number
+      - *loaded_at
+      - *airline_name
+      - *origin_code
+      - *destination_code
+      - name: has_unknown_airline
+        description: True when the airline code is not in the airlines list.
+      - name: has_unknown_city
+        description: True when a city was written but is not in the city_names or airports list.
       - name: details
         description: What the row knows about the booking, without the empty values.
       - name: version_rank
@@ -35,12 +124,18 @@ models:
     description: >
       One row per supplier and booking ID. A booking that both suppliers sent
       still appears twice here, once for each.
+    columns: *booking_row_columns
 
   - name: int_rows_set_aside
     description: >
       Every row that is not counted, with the reason and the row kept instead.
       Nothing is deleted.
     columns:
+      - *supplier
+      - *booking_id
+      - *delivery_id
+      - *file_name
+      - *line_number
       - name: kept_delivery_id
         description: The delivery of the row we counted instead.
       - name: kept_line_number
@@ -67,6 +162,11 @@ models:
       understand it. One row per booking and column. Blanks and known ways of
       writing "not given" are left out (ADR-024).
     columns:
+      - *supplier
+      - *booking_id
+      - *delivery_id
+      - *file_name
+      - *line_number
       - name: column_name
         description: Our name for the column, the same for both suppliers.
       - name: written
@@ -80,6 +180,17 @@ models:
       row per file and column. No figure is built from this table; it only
       decides when to stop (ADR-024).
     columns:
+      - *supplier
+      - *file_name
+      - *delivery_id
+      - name: column_name
+        description: Our name for the column, the same for both suppliers.
+      - name: written_values
+        description: How many values the file has in this column, without blanks.
+      - name: not_understood
+        description: How many of them could not be understood.
+      - name: percent_not_understood
+        description: The same, as a percentage.
       - name: example
         description: One value that could not be understood.
       - name: is_too_many
@@ -92,6 +203,8 @@ models:
       date with two readings is settled only by evidence in the files, and is
       empty when the evidence is not enough (ADR-004).
     columns:
+      - *supplier
+      - *booking_id
       - name: booking_date
         description: When the booking was made.
       - name: travel_date
@@ -149,6 +262,27 @@ models:
       (ADR-007), its dates settled, and one fare to use. The final figures are
       built from this table.
     columns:
+      - *supplier
+      - *booking_id
+      - *airline_code
+      - *airline_name
+      - *origin_code
+      - name: booking_date
+        description: When the booking was made. Empty when the files do not settle it.
+      - name: travel_date
+        description: When the trip starts. Empty when missing, unreadable or undecided.
+      - name: return_date
+        description: When the trip ends. Empty when missing, impossible or undecided.
+      - *cabin
+      - *passengers
+      - *channel
+      - *currency
+      - *taxes
+      - *fees
+      - *delivery_id
+      - *file_name
+      - *line_number
+      - *loaded_at
       - name: is_counted_in_combined
         description: >
           True for bookings that count in figures for both suppliers together.
