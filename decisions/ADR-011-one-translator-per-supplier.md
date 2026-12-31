@@ -51,4 +51,5 @@ Every row keeps its supplier, file name and line number.
 - **One fare rule for both suppliers:** tested. The rule uses the printed total, and uses base + taxes + fees when the total is blank or more than 2 taka away from them. It gives the same fare as the diagnosis for every booking: 63,271 priced bookings with an average of 54,817.58 taka.
 - **B's rounding:** tested. 1,232 of B's bookings have small gaps between total and parts, and the 2 taka allowance leaves all of them on the printed total.
 - **B's date limits:** tested. The diagnosis used fixed limits (24 August and 5 September 2026) when settling dates. The pipeline works them out from each file instead, and settles every date the same way (ADR-004).
-- **Not yet covered:** a third supplier, and a supplier that changes its layout. Neither has been tried.
+- **A supplier that changes its layout:** tested in a drill. The file is rejected, or the figures stop (ADR-024).
+- **Not yet covered:** a third supplier.

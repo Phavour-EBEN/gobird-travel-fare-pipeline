@@ -48,4 +48,5 @@ None of the three requested figures uses the return date. The fares and routes o
 
 - **The same date in different formats:** tested. It is written in four ways, including `06/01/2025` and `01/06/2025`, and all are caught.
 - **Real returns caught by mistake:** tested. None of the 55 could have returned on that date.
-- **Not yet covered:** a different default date. The check for a return before departure should catch it, but that check is not built yet.
+- **A different default date:** any return before departure is flagged and left empty, whatever the date.
+- **Not covered:** a default date that falls after departure. It would look like a normal return.

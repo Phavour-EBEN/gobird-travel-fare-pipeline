@@ -45,7 +45,7 @@ Two smaller questions also had to be settled to connect dbt to Airflow: when dbt
 ## Consequences
 
 - **What this buys:** a figure that fails a test never reaches Rafiq's tables.
-- **What this costs:** the final tables are built twice, and every hourly run takes about a minute and a half.
+- **What this costs:** the final tables are built twice, and an hourly run usually takes one to three minutes.
 - **What it costs the client if I am wrong:** after a rejected file, the combined figures miss that supplier's newest bookings until the file is replaced. The alert email says which file is missing (ADR-019).
 - **What would make me revisit this:** Rafiq preferring no update to a partial one, or runs taking more than 30 minutes.
 
@@ -56,4 +56,4 @@ Tested in a separate copy of the database:
 - **A final figure that is wrong:** the routes table was broken on purpose. The rehearsal failed with 57,119 bookings instead of 63,518, and `mart` kept its earlier figures. After the fix, the new figures were published.
 - **A broken file from B and a good file from A:** tested in Airflow. A's booking reached the figures, and the run was marked as failed.
 - **Not yet covered:** the three figures are published one after another, a few seconds apart. If publishing stops halfway, some are newer than others until the task tries again.
-- **Not yet tested:** the whole pipeline with a file ten times bigger.
+- **A file ten times bigger:** rehearsed. The whole run took 5 minutes 59 seconds (`change_request.md`).

@@ -1,6 +1,6 @@
 # Data findings — GoBird Travel
 
-**Status:** diagnosis complete for the two files received. The rules described here are tested in the queries in `analysis/`, and are not yet built into the pipeline.
+**Status:** diagnosis complete for the two files received. The rules described here were first tested in the queries in `analysis/`. They are now built into the pipeline, which gives the same figures.
 
 ## Summary
 
@@ -102,7 +102,7 @@ High means a requested figure gives the wrong answer. Medium means an average or
 
   With the names left exactly as printed, the largest label is `Dhaka > Doha` with only 961 bookings, and the average fare table would list each airline several times.
 
-- **What I did about it:** I set a rule. Airlines are grouped by their cleaned code, and cities are matched to airport codes through a fixed lookup table. A name that is not in the table is flagged, never guessed. The table matches every city in A and every real airport code in B. The rule has been tested in the analysis query and is not yet built into the pipeline. See `decisions/ADR-008-match-names-with-a-lookup-table.md`.
+- **What I did about it:** I set a rule. Airlines are grouped by their cleaned code, and cities are matched to airport codes through a fixed lookup table. A name that is not in the table is flagged, never guessed. The table matches every city in A and every real airport code in B. The rule is built into the pipeline, which gives the same result as the analysis query. See `decisions/ADR-008-match-names-with-a-lookup-table.md`.
 
 - **Residual risk:**
   - Riyadh leads Doha by only 20 bookings, and 51 bookings from Dhaka have no known destination (F-07). The first two routes should be reported as almost level.
@@ -147,7 +147,7 @@ High means a requested figure gives the wrong answer. Medium means an average or
 
   Reading one way also puts 329 (day first) or 616 (month first) of A's bookings before July 2025, when the file starts. Average fare by airline and the route counts do not use the travel date, so they are not affected.
 
-- **What I did about it:** I set a rule that uses the clues above and never guesses. The 889 bookings without a settled travel date are left out of the season figures only, and their number is shown beside those figures. They still count towards airline averages and routes. The rule has been tested in the analysis query and is not yet built into the pipeline.
+- **What I did about it:** I set a rule that uses the clues above and never guesses. The 889 bookings without a settled travel date are left out of the season figures only, and their number is shown beside those figures. They still count towards airline averages and routes. The rule is built into the pipeline, which gives the same result as the analysis query.
 
   To test the last two clues, I took 14,832 dates with only one reading, added the swapped version, and let the clues choose. They chose correctly 13,289 times, never chose wrongly, and gave no answer for 1,543.
 
@@ -191,7 +191,7 @@ High means a requested figure gives the wrong answer. Medium means an average or
 
   The suppliers also disagree on price. The base fares match, but taxes and fees do not. Across the 150 pairs where both give a total, none agree: B's is typically 1.8% lower, ranging from 13.1% lower to 9.9% higher.
 
-- **What I did about it:** I set a working rule. Both rows are kept and linked as a pair. Routes and combined averages count the pair once, using A's total because A's rows are more complete. Each supplier's own average keeps its own total, so the disagreement stays visible. The rule has been tested in the analysis query and is not yet built into the pipeline.
+- **What I did about it:** I set a working rule. Both rows are kept and linked as a pair. Routes and combined averages count the pair once, using A's total because A's rows are more complete. Each supplier's own average keeps its own total, so the disagreement stays visible. The rule is built into the pipeline, which gives the same result as the analysis query.
 
 - **Residual risk:**
   - The evidence that these are the same sales is strong, but neither supplier has confirmed it.
@@ -227,7 +227,7 @@ High means a requested figure gives the wrong answer. Medium means an average or
 
   The bookings with an unknown destination cannot be counted on any route. Cabin class and passengers do not affect the three requested figures.
 
-- **What I did about it:** I set a rule that fills a value only when the files prove it, and flags every filled value. The other 56 unknown destinations are shown as "Unknown" beside the routes and still count in airline averages. FA-92159 has neither a base fare nor a total, so it is left out of averages and still counts on its route. The rule has been tested in the analysis query and is not yet built into the pipeline. See `decisions/ADR-007-fill-only-what-the-files-prove.md`.
+- **What I did about it:** I set a rule that fills a value only when the files prove it, and flags every filled value. The other 56 unknown destinations are shown as "Unknown" beside the routes and still count in airline averages. FA-92159 has neither a base fare nor a total, so it is left out of averages and still counts on its route. The rule is built into the pipeline, which gives the same result as the analysis query. See `decisions/ADR-007-fill-only-what-the-files-prove.md`.
 
   The filled base fares are believable: taxes are 10.1% to 21.8% of them, against 10% to 22% where the base fare is printed.
 
@@ -262,7 +262,7 @@ High means a requested figure gives the wrong answer. Medium means an average or
 
   Copies always push route counts up, but can move an average either way. The 22 busiest of the 38 routes keep their rank; 9 lower ones change.
 
-- **What I did about it:** I set a rule that keeps one row per supplier and booking ID. It prefers the row with a known destination, then the one with more usable values, then the later line in the file. Every other row is set aside with a reason, and the raw tables keep everything. The rule has been tested in the analysis query and is not yet built into the pipeline.
+- **What I did about it:** I set a rule that keeps one row per supplier and booking ID. It prefers the row with a known destination, then the one with more usable values, then the later line in the file. Every other row is set aside with a reason, and the raw tables keep everything. The rule is built into the pipeline, which gives the same result as the analysis query.
 
   A known destination comes first because a missing amount can be worked out from the other amounts, but a missing destination cannot.
 
@@ -270,7 +270,7 @@ High means a requested figure gives the wrong answer. Medium means an average or
   - Rafiq defined a booking as one row in a file. Counting each ID once departs from that wording, and he has not yet confirmed it.
   - Three FlyAsia bookings disagree on the number of passengers: FA-91015, FA-91050 and FA-92309. The later line was kept, which does not prove it is right. None of the three requested figures uses passenger numbers.
   - For FA-90801, one row has the destination and the other has the base fare. The row with the destination was kept, so its base fare reads zero.
-  - "Later line" does not necessarily mean "newer". This needs revisiting once dated or hourly files arrive.
+  - Within one file, "later line" does not necessarily mean "newer". When two files have the same booking, the newest file is used (ADR-012).
   - B's share of repeats is about 14 times A's. The cause is unknown, so the rate should be monitored.
 
 ### F-05: Negative fares — Severity: Medium
@@ -291,7 +291,7 @@ High means a requested figure gives the wrong answer. Medium means an average or
 
 - **Effect on the client's number:** keeping them lowers A's average fare from 54,409 to 54,228 (−0.33%). Qatar Airways moves most, by −0.61%.
 
-- **What I did about it:** I set a working rule. Negative fares are left out of the averages, flagged, and still counted as bookings on their route. The rule has been tested in the analysis query and is not yet built into the pipeline.
+- **What I did about it:** I set a working rule. Negative fares are left out of the averages, flagged, and still counted as bookings on their route. The rule is built into the pipeline, which gives the same result as the analysis query.
 
 - **Residual risk:** if they are cancellations, Rafiq may want them removed from the route counts too. If they are sign mistakes, they belong in the averages as positive fares, which would raise A's average by only 0.02%.
 
@@ -307,7 +307,7 @@ High means a requested figure gives the wrong answer. Medium means an average or
 
 - **Effect on the client's number:** reading dollars as taka lowers A's average fare from 54,409 to 54,276 (−0.24%). Emirates moves most, by −0.39%. Together with the negative fares in F-05, the average falls to 54,097 (−0.57%).
 
-- **What I did about it:** I set a working rule. Dollar fares are left out of the averages until GoBird supplies an official exchange rate, and still counted as bookings on their route. I did not convert them at the estimated rate, because that would present an estimate as a fact. The rule has been tested in the analysis query and is not yet built into the pipeline.
+- **What I did about it:** I set a working rule. Dollar fares are left out of the averages until GoBird supplies an official exchange rate, and still counted as bookings on their route. I did not convert them at the estimated rate, because that would present an estimate as a fact. The rule is built into the pipeline, which gives the same result as the analysis query.
 
 - **Residual risk:** 150 real fares are missing from the averages for now. The effect is small: converting them at any rate from 110 to 130 would raise A's average by 0.05% or less.
 
@@ -334,7 +334,7 @@ High means a requested figure gives the wrong answer. Medium means an average or
 
 - **Effect on the client's number:** using the printed totals gives A an average fare of 54,409. Using the parts gives 54,457, so the printed totals are 0.09% too low. SriLankan Airlines moves most, by −0.19%. The errors partly cancel in an average, but a single booking can be more than 40% too low.
 
-- **What I did about it:** I set a working rule. For these bookings, the fare is base + taxes + fees. The printed total is kept and the booking is flagged. Unlike the dollar and negative fares, nothing has to be assumed from outside the file. The rule has been tested in the analysis query and is not yet built into the pipeline. The averages quoted in the other findings use printed totals.
+- **What I did about it:** I set a working rule. For these bookings, the fare is base + taxes + fees. The printed total is kept and the booking is flagged. Unlike the dollar and negative fares, nothing has to be assumed from outside the file. The rule is built into the pipeline, which gives the same result as the analysis query. The averages quoted in the other findings use printed totals.
 
 - **Residual risk:**
   - The multiples look like price adjustments of −25%, −10%, +15% and +30%. If GoBird really charges these, the printed total may be what the customer paid, and the rule should change.
@@ -361,12 +361,12 @@ High means a requested figure gives the wrong answer. Medium means an average or
 
   A later figure on trip length would be wrong: these trips would last −290 days on average, pulling A's average stay from 16.5 days to 15.9.
 
-- **What I did about it:** I set a rule. The date is treated as unknown and flagged, and the booking, fare and route are kept. It is not treated as one-way, which is what a blank return date means. The rule has been tested in the analysis query and is not yet built into the pipeline. See `decisions/ADR-009-treat-default-return-date-as-unknown.md`.
+- **What I did about it:** I set a rule. The date is treated as unknown and flagged, and the booking, fare and route are kept. It is not treated as one-way, which is what a blank return date means. The rule is built into the pipeline, which gives the same result as the analysis query. See `decisions/ADR-009-treat-default-return-date-as-unknown.md`.
 
 - **Residual risk:**
   - The consolidator has not confirmed that this is a default date.
   - Travel dates are settled for 52 of the 55. The other 3 have two readings and are already among the unsettled dates in F-03.
-  - A different default date could appear later. The pipeline needs to flag any return before departure.
+  - A different default date could appear later. The pipeline flags any return before departure, whatever the date, but a default date that falls after departure would look normal.
 
 ## Looked wrong, is not wrong
 
