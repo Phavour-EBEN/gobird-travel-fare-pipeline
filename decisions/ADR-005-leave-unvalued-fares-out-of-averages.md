@@ -42,4 +42,4 @@ We leave both groups out of the average fares, flag them, and still count them a
 ## What this survives
 
 - **Different spellings of dollar:** tested with `USD`, `US$` and `usd`.
-- **A currency other than taka or dollars:** the pipeline leaves the fare out of averages, like dollars, and warns. None has arrived yet.
+- **A currency other than taka or dollars:** the pipeline leaves the fare out of averages, like dollars, and warns. If more than 5% of a file has it, the figures stop (ADR-024). None has arrived yet.

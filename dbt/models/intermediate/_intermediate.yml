@@ -61,6 +61,31 @@ models:
       - name: differences
         description: Each detail that differs, with this row's value and the kept one.
 
+  - name: int_written_values
+    description: >
+      Every value a supplier wrote in a row we count, and whether we could
+      understand it. One row per booking and column. Blanks and known ways of
+      writing "not given" are left out (ADR-024).
+    columns:
+      - name: column_name
+        description: Our name for the column, the same for both suppliers.
+      - name: written
+        description: The value exactly as the supplier wrote it, without spaces around it.
+      - name: is_understood
+        description: False when the value could not be read, or the name is not in our lists.
+
+  - name: int_file_readability
+    description: >
+      How many values in each column of each file could not be understood. One
+      row per file and column. No figure is built from this table; it only
+      decides when to stop (ADR-024).
+    columns:
+      - name: example
+        description: One value that could not be understood.
+      - name: is_too_many
+        description: True when the figures must stop because of this column.
+        data_tests: [not_null]
+
   - name: int_booking_dates
     description: >
       The booking, travel and return date of every booking in int_bookings. A
@@ -160,6 +185,35 @@ models:
         description: True when the cabin came from A's row for the same booking.
 
 unit_tests:
+  - name: too_many_unreadable_values_stop_the_figures
+    description: More than 5% stops the figures, but one odd value in a small file does not.
+    model: int_file_readability
+    given:
+      - input: ref('int_written_values')
+        format: sql
+        rows: |
+          select 'x'::text as supplier, file_name, 1::bigint as delivery_id, 'travel date'::text as column_name,
+                 'value'::text as written, number > bad as is_understood
+          from (values
+              ('exactly 5%', 100, 5),
+              ('just over 5%', 100, 6),
+              ('one odd value in a small file', 6, 1),
+              ('two odd values in a small file', 6, 2),
+              ('three odd values in a small file', 6, 3),
+              ('the only value is odd', 1, 1),
+              ('nothing odd', 100, 0)
+          ) as v (file_name, total, bad)
+          cross join lateral generate_series(1, total) as number
+    expect:
+      rows:
+        - {file_name: exactly 5%, is_too_many: false}
+        - {file_name: just over 5%, is_too_many: true}
+        - {file_name: one odd value in a small file, is_too_many: false}
+        - {file_name: two odd values in a small file, is_too_many: false}
+        - {file_name: three odd values in a small file, is_too_many: true}
+        - {file_name: the only value is odd, is_too_many: true}
+        - {file_name: nothing odd, is_too_many: false}
+
   - name: gaps_are_filled_only_with_proof
     description: Each gap is filled from the files or left empty, and the right fare is used.
     model: int_bookings_clean

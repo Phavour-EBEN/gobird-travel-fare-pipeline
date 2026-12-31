@@ -56,4 +56,4 @@ These are the cases it must pass:
 - **A new city spelling arrives:** the figures are published, the booking is under "Unknown", and an email names the spelling. Tested in Airflow (ADR-019).
 - **Two runs are started together:** the second waits for the first. Airflow's own limit does not cover backfills, so each run also waits for its turn (ADR-021).
 - **A check that fails on the final figures themselves:** solved in ADR-018. The figures are built and tested in a separate schema first, so the last good ones stay in place.
-- **Not yet decided:** how many unknown names in one file should turn the warning into a stop. A file full of them probably means that its layout has changed.
+- **A file full of unknown names:** its layout has probably changed, so the figures stop when they are more than 5% of a column (ADR-024).

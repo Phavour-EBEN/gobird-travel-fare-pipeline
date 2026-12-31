@@ -10,6 +10,9 @@ vars:
   # A supplier is reported as quiet after this many hours. While files arrive
   # hourly, use 3 here and 6 for error_after in models/staging/_sources.yml (ADR-019).
   quiet_after_hours: 26
+  # The figures stop when more than this share of the values in one column of a
+  # file cannot be understood (ADR-024).
+  not_understood_limit: 0.05
 
 models:
   gobird:
