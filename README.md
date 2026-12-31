@@ -83,6 +83,18 @@ file and commit it; the next run uses it for all figures, old bookings included.
 The earlier version is kept in the `history` schema with the dates it was in use
 (ADR-025). `docker compose down -v` deletes that history, and it cannot be rebuilt.
 
+## Explaining the figures to someone else
+
+This makes one web page with a description of every table and column, and a map from
+the suppliers' files to each figure. Run it in Git Bash while Airflow is running:
+
+```bash
+bash scripts/make_docs.sh
+```
+
+The page is saved in `docs/`, with today's date in its name. It opens in any browser, so
+you can send it to Rafiq's analyst. Make a new one when the dbt project changes (ADR-026).
+
 ## Calling dbt from Airflow
 
 dbt lives in its own virtualenv so its dependencies never mix with Airflow's.

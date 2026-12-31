@@ -17,5 +17,6 @@ logs/
 dbt/target/
 dbt/logs/
 dbt/dbt_packages/
+docs/
 __pycache__/
 .venv/
