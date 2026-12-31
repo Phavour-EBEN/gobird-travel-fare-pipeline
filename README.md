@@ -1,6 +1,30 @@
-# GoBird Travel: lab stack (Airflow 3 + dbt + PostgreSQL 16 + Mailpit)
+# GoBird Travel: the fare pipeline (Airflow 3 + dbt + PostgreSQL 16 + Mailpit)
 
-This folder is the plumbing so you can spend your hours on the pipeline.
+Every hour, this pipeline loads new files from two fare suppliers, cleans them, and updates
+three figures: the average fare by airline, the most popular routes, and fares by season.
+
+## Where to find what
+
+| You want | Look at |
+|---|---|
+| The short version, for Rafiq | `client_memo.md` |
+| What was wrong in the files, and how the rows add up | `data_findings.md`, with the queries in `analysis/` |
+| Why it was built this way | `decisions/`, and `etl_vs_elt_memo.md` on cleaning after storing |
+| How it copes with hourly, large and late files | `change_request.md` |
+| What to do when an alert arrives | `runbooks/`, with real emails in `alert_examples.md` |
+| What went wrong in the drills | `incident_log.md` and `postmortems/` |
+| The improvement beyond the brief | `improvement.md` |
+| The meaning of every table and column, and the path from file to figure | The page in `docs/`. GitHub shows only its code, so download it and open it in a browser |
+
+## From nothing to the first figures
+
+1. Follow "One-time setup" and "Normal start-up" below.
+2. Create our tables: see "Creating our tables".
+3. Put the two supplier files in `data/`. Their names must start with `fares_consolidator_a`
+   and `fares_consolidator_b`.
+4. Open Airflow (http://localhost:8080) and switch on `gobird_fares`. Airflow keeps a new
+   pipeline off until you do. It then runs every hour by itself. Press **Trigger** to run it now.
+5. After about three minutes, the figures are in the `mart` schema. Read `mart.how_up_to_date` first.
 
 | Service | What it is | Where |
 |---|---|---|
@@ -93,7 +117,8 @@ bash scripts/make_docs.sh
 ```
 
 The page is saved in `docs/`, with today's date in its name. It opens in any browser, so
-you can send it to Rafiq's analyst. Make a new one when the dbt project changes (ADR-026).
+you can send it to Rafiq's analyst. When the dbt project changes, make a new one and replace
+the old one in Git (ADR-026).
 
 ## Calling dbt from Airflow
 
