@@ -3,6 +3,7 @@
 
 # Consolidator files: verified by data_checksums.sha256, never committed
 data/
+withdrawn/
 
 # Project briefs: local reference only
 GoBird.md

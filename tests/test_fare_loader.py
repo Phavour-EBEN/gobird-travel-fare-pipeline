@@ -25,6 +25,7 @@ sys.path.insert(0, str(HOME / "plugins"))
 
 import fare_loader  # noqa: E402
 from fare_loader import SUPPLIERS, connect, load_file, load_new_files  # noqa: E402
+from withdraw_file import CannotWithdraw, withdraw  # noqa: E402
 
 TEST_DB = "gobird_loader_test"
 HEADER = ",".join(SUPPLIERS["consolidator_b"].columns)
@@ -235,6 +236,27 @@ class NewFilesTest(LoaderTestCase):
             with self.assertRaisesRegex(TimeoutError, "still arriving"):
                 self.load_new(timeout_seconds=0)
         self.assertEqual((self.rows(), self.statuses()), ([], []))
+
+
+class WithdrawTest(LoaderTestCase):
+    def test_only_that_file_is_taken_out_and_it_can_come_back(self):
+        wrong = self.write("fares_consolidator_b_wrong.csv", row("FA-1", "9.00"), row("FA-2", "9.00"))
+        self.load(self.write("fares_consolidator_b_good.csv", row("FA-3")))
+        delivery = self.load(wrong)
+        contents = wrong.read_bytes()
+        with self.assertRaisesRegex(CannotWithdraw, "still in"):
+            withdraw(self.conn, delivery.delivery_id, "in dollars", self.folder)
+        self.assertEqual((len(self.rows()), self.statuses()), (3, ["loaded", "loaded"]))
+
+        wrong.unlink()
+        self.assertEqual(withdraw(self.conn, delivery.delivery_id, "in dollars", self.folder), (wrong.name, 2))
+        self.assertEqual(self.rows(), [("FA-3", "100.00", 2)])
+        self.assertEqual(self.statuses(), ["loaded", "rejected"])
+        with self.assertRaisesRegex(CannotWithdraw, "not a loaded file"):
+            withdraw(self.conn, delivery.delivery_id, "again", self.folder)
+
+        wrong.write_bytes(contents)
+        self.assertEqual(self.load(wrong).status, "loaded")
 
 
 if __name__ == "__main__":
