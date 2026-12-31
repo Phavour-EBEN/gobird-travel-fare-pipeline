@@ -64,6 +64,17 @@ Create these folders next to `docker-compose.yml` (they are mounted into Airflow
 - `logs/`, `plugins/`: Airflow's own. Airflow reads `plugins/` only when it starts, so after
   changing a file there run `docker compose restart airflow-scheduler airflow-dag-processor airflow-triggerer airflow-apiserver`
 
+## Creating our tables
+
+After the first start, and when a new table is added in `sql/`, run this from
+the project folder in Git Bash. Tables that already exist are left alone:
+
+```bash
+for f in raw_tables alerts_table run_turns_table; do
+  docker compose exec -T postgres sh -c 'psql -v ON_ERROR_STOP=1 -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < sql/$f.sql
+done
+```
+
 ## Calling dbt from Airflow
 
 dbt lives in its own virtualenv so its dependencies never mix with Airflow's.

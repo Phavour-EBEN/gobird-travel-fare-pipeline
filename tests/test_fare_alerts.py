@@ -276,6 +276,12 @@ class OtherProblems(AlertTestCase):
         (subject, _), = self.run_alerts(load_consolidator_a="failed")
         self.assertEqual(subject, "[GoBird] Task failed: load_consolidator_a")
 
+    def test_a_run_that_never_got_its_turn_sends_one_email(self):
+        (subject, body), = self.run_alerts(
+            wait_for_turn="failed", **dict.fromkeys(ALL_GOOD, "upstream_failed"))
+        self.assertEqual(subject, "[GoBird] A run gave up waiting for its turn")
+        self.assertIn("not updated", body)
+
     def test_an_email_that_could_not_be_sent_is_tried_again(self):
         def broken(subject, body):
             raise OSError("the mail server is down")

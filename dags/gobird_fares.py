@@ -5,7 +5,7 @@
 Each supplier has its own task, so a bad file from one does not stop the other.
 The figures are built and tested in a separate place first. If a test fails there,
 Rafiq keeps the last good figures (ADR-018). At the end, each new problem is
-emailed once (ADR-019).
+emailed once (ADR-019). Only one run works at a time, backfills included (ADR-021).
 """
 
 import os
@@ -23,11 +23,29 @@ from airflow.sdk.exceptions import AirflowFailException
 
 from fare_alerts import find_problems, report
 from fare_loader import SUPPLIERS, connect, load_new_files
+from run_turns import take_turn, turn_started
 
 DATA_FOLDER = Path("/opt/airflow/data")
 DBT_FOLDER = "/opt/airflow/dbt"
 ALERTS_TO = os.environ["ALERT_TO"]  # from .env; Mailpit catches every email
 AIRFLOW_URL = "http://localhost:8080"
+
+
+@task.sensor(
+    mode="reschedule",  # does not occupy a worker between two looks
+    poke_interval=15,
+    timeout=timedelta(hours=3).total_seconds(),
+    retries=3,
+    retry_delay=timedelta(minutes=1),
+)
+def wait_for_turn(ti=None, dag_run=None) -> bool:  # Airflow fills in both
+    """Wait until every run that arrived earlier has finished."""
+    # Not the queued ones: they cannot start while this run is waiting, so both would be stuck.
+    def count_active(run_ids: list[str]) -> int:
+        return ti.get_dr_count(dag_id=dag_run.dag_id, run_ids=run_ids, states=["running"])
+
+    with connect() as conn:
+        return take_turn(conn, dag_run.run_id, count_active)
 
 
 # Retries are for problems that waiting can fix, such as a dropped connection.
@@ -84,8 +102,10 @@ def send_alerts(ti=None, dag_run=None) -> None:  # Airflow fills in both
         print(f"Sent: {subject}")
 
     with connect() as conn:
+        # Results written before this run's turn belong to another run.
+        started = turn_started(conn, dag_run.run_id) or dag_run.start_date
         problems, checked = find_problems(
-            conn, dag_run.run_id, dag_run.start_date, states, Path(DBT_FOLDER) / "target", DATA_FOLDER)
+            conn, dag_run.run_id, started, states, Path(DBT_FOLDER) / "target", DATA_FOLDER)
         sent = report(conn, problems, checked, dag_run.run_id, run_url, send)
     print(f"{len(problems)} problems in this run, {sent} emails sent.")
 
@@ -96,25 +116,27 @@ with DAG(
     schedule="0 * * * *",  # hourly, for nightly and hourly files alike (ADR-014)
     start_date=pendulum.datetime(2026, 9, 1, tz="Asia/Dhaka"),
     catchup=False,  # one run picks up every waiting file, so missed hours need no run
-    max_active_runs=1,  # ADR-010
+    max_active_runs=1,  # does not cover backfills, see wait_for_turn
     tags=["gobird"],
 ) as dag:
     loads = [load.override(task_id=f"load_{name}")(name) for name in SUPPLIERS]
 
-    clean = dbt_stage(
-        "clean_and_match",
-        "build --exclude 'path:models/marts+'",
-        trigger_rule="all_done",  # go on with the good files when one is rejected (ADR-018)
-    )
+    turn = wait_for_turn()
+
+    # Go on with the good files when one is rejected (ADR-018), but not without a
+    # turn: the turn is the one success that is always there when files may load.
+    after_loads = "all_done_min_one_success"
+    clean = dbt_stage("clean_and_match", "build --exclude 'path:models/marts+'", trigger_rule=after_loads)
     rehearse = dbt_stage("rehearse_figures", "build --select path:models/marts --target rehearsal")
     publish = dbt_stage("publish_figures", "run --select path:models/marts")
 
     # A supplier that has gone quiet does not stop the figures.
-    freshness = dbt_stage("check_freshness", "source freshness", trigger_rule="all_done")
+    freshness = dbt_stage("check_freshness", "source freshness", trigger_rule=after_loads)
 
-    loads >> clean >> rehearse >> publish
-    loads >> freshness
-    [*loads, freshness, clean, rehearse, publish] >> send_alerts()
+    turn >> loads
+    [turn, *loads] >> clean >> rehearse >> publish
+    [turn, *loads] >> freshness
+    [turn, *loads, freshness, clean, rehearse, publish] >> send_alerts()
 
     # Airflow judges a run by its last tasks. Without this one, a run with a rejected
     # file would be marked as a success once the alerts are sent.

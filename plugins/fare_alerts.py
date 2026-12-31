@@ -18,6 +18,7 @@ from fare_loader import SUPPLIERS
 
 FRESHNESS = "check_freshness"
 ALERTS = "send_alerts"
+WAITING = "wait_for_turn"
 SMALL_FILE = 0.5  # warn when a file has fewer rows than this share of the usual number (ADR-020)
 STILL_ARRIVING = 600  # seconds; a file changed more recently than this may not have its final name yet
 
@@ -62,6 +63,13 @@ def example_rows(conn: psycopg.Connection, query: str) -> tuple[str, ...]:
 
 
 def failed_task(task_id: str) -> Problem:
+    if task_id == WAITING:
+        return Problem(
+            key=f"task|{task_id}", task_id=task_id, title="A run gave up waiting for its turn",
+            what="Another run has not finished, so this one did no work.",
+            effect="New files are not loaded and the figures are not updated until a run gets its turn.",
+            first_step="In Airflow, open gobird_fares and look for a run that has been going for hours.",
+        )
     loading = task_id.startswith("load_")
     return Problem(
         key=f"task|{task_id}", task_id=task_id, title=f"Task failed: {task_id}",
