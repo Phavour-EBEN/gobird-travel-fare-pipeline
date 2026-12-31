@@ -76,6 +76,13 @@ for f in raw_tables alerts_table run_turns_table finished_runs_table; do
 done
 ```
 
+## Changing our own lists
+
+Airlines, airports, city spellings and holiday dates are in `dbt/seeds/`. Edit the
+file and commit it; the next run uses it for all figures, old bookings included.
+The earlier version is kept in the `history` schema with the dates it was in use
+(ADR-025). `docker compose down -v` deletes that history, and it cannot be rebuilt.
+
 ## Calling dbt from Airflow
 
 dbt lives in its own virtualenv so its dependencies never mix with Airflow's.
