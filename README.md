@@ -18,13 +18,33 @@ three figures: the average fare by airline, the most popular routes, and fares b
 
 ## From nothing to the first figures
 
-1. Follow "One-time setup" and "Normal start-up" below.
-2. Create our tables: see "Creating our tables".
-3. Put the two supplier files in `data/`. Their names must start with `fares_consolidator_a`
-   and `fares_consolidator_b`.
-4. Open Airflow (http://localhost:8080) and switch on `gobird_fares`. Airflow keeps a new
-   pipeline off until you do. It then runs every hour by itself. Press **Trigger** to run it now.
-5. After about three minutes, the figures are in the `mart` schema. Read `mart.how_up_to_date` first.
+1. Install Docker Desktop and Git, and start Docker.
+2. Get the project:
+
+   ```bash
+   git clone https://github.com/Phavour-EBEN/gobird-travel-fare-pipeline.git
+   cd gobird-travel-fare-pipeline
+   ```
+
+3. Make a folder called `data` and put the two supplier files in it. They are not on GitHub.
+   Their names must start with `fares_consolidator_a` and `fares_consolidator_b`.
+4. Start everything. On Windows, use Git Bash:
+
+   ```bash
+   bash scripts/start.sh
+   ```
+
+The script makes `.env` with new random passwords, starts all services, creates our tables,
+switches the pipeline on, and waits for the first figures. With the two original files it
+should end with an average fare of 54,818 taka. It can be run again at any time (ADR-029).
+
+The figures are in the `mart` schema. Read `mart.how_up_to_date` first:
+
+```bash
+docker compose exec postgres sh -c 'psql -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "select * from mart.how_up_to_date"'
+```
+
+The sections below explain the same steps one by one, for anyone who wants to do them by hand.
 
 | Service | What it is | Where |
 |---|---|---|
@@ -43,7 +63,7 @@ three figures: the average fare by airline, the most popular routes, and fares b
 - `init-db.sql`: creates the `airflow` database and the `raw`, `staging`, `mart` schemas in `gobird`.
 - `data/`: the two consolidator files. Don't edit them.
 
-## One-time setup
+## One-time setup, by hand
 
 ```bash
 cp .env.example .env        # fill in every blank value; never commit .env
@@ -76,6 +96,8 @@ Airflow is slow to start: allow two to five minutes on a laptop before every
 service reports healthy. Log in at http://localhost:8080 with the admin user
 and password from `.env`. Open http://localhost:8025 to see alert emails.
 
+Airflow keeps a new pipeline off. The first time, switch on `gobird_fares` there, or it never runs.
+
 Stop with `docker compose down`. `docker compose down -v` also deletes the
 database volume: you'll lose the warehouse and must run `airflow-init` again.
 
@@ -91,7 +113,7 @@ Create these folders next to `docker-compose.yml` (they are mounted into Airflow
 
 ## Creating our tables
 
-After the first start, and when a new table is added in `sql/`, run this from
+`scripts/start.sh` does this. By hand: after the first start, and when a new table is added in `sql/`, run this from
 the project folder in Git Bash. Tables that already exist are left alone:
 
 ```bash
