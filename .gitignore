@@ -19,3 +19,4 @@ dbt/logs/
 dbt/dbt_packages/
 __pycache__/
 .venv/
+notes.md
